@@ -6,13 +6,12 @@
 
 ### Teck Stack:
 - `Vercel`
-- `LocalStorage`
 
 ---
 
 - **@Lương Văn Thắng** **@Hữu Tiến** tìm cách cuỗm data đi
 - **@Trần Bùi Đạt Thành** **@Lọ** security + chống gian lận
-- *t ngồi chơi* `<3`
+- *Duy Hoàng FE* `<3`
 
 ---
 

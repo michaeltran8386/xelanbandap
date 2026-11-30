@@ -68,4 +68,35 @@ Mọi dữ liệu form gửi lên phải được chuẩn hóa và kiểm tra l�
 
 ---
 
-**Phụ trách:** `@Trần Bùi Đạt Thành` · `@Lọ`
+## 7. Phân công chi tiết (Security Team)
+
+Chia tách ranh giới file và phạm vi rõ ràng để làm việc song song không xung đột (conflict):
+
+### 👤 1. Trần Bùi Đạt Thành — *Database RLS, Validation & API Vote*
+- **Phạm vi thực hiện:** Bảo vệ dữ liệu ở tầng Database & API gửi phiếu; chuẩn hóa/validate input đầu vào; xử lý chống trùng lặp và lấy IP thật ở Server.
+- **Giới hạn file phụ trách:**
+  - `supabase/` *(schema SQL, constraints, RLS policies)*
+  - `src/lib/supabase/server.ts` *(Supabase server client & `service_role`)*
+  - `src/lib/validators/` *(Zod schema validate Họ tên, Email, MSSV, groupId)*
+  - `src/app/api/vote/` *(API Route gửi phiếu, check đa lớp & rate limit)*
+- **Những việc sẽ làm:**
+  - [ ] Thiết kế bảng `votes` (`UNIQUE` cho `user_id`, `email`, `mssv`; lưu `ip_address`, `device_fingerprint`) và bảng `settings` (giới hạn IP, trạng thái cổng vote).
+  - [ ] Bật và viết **Supabase RLS policies** (User chỉ đọc tổng hợp & trạng thái của mình; chỉ Admin/Server đọc chi tiết).
+  - [ ] Viết **Zod schema** chuẩn hóa & kiểm tra `Họ tên`, `Email` (khớp email đang đăng nhập), `MSSV`, `groupId` theo Mục 3.
+  - [ ] Xây dựng API `/api/vote`: lấy IP thật từ `x-forwarded-for`, kiểm tra đa lớp (cổng vote $\rightarrow$ tài khoản $\rightarrow$ MSSV $\rightarrow$ Fingerprint $\rightarrow$ ngưỡng IP) và gắn **Rate Limiting**.
+  - [ ] Cấu hình biến môi trường `.env.local` và Vercel (`SUPABASE_SERVICE_ROLE_KEY`).
+
+### 👤 2. Lọ — *Auth, Admin Guard, Device Fingerprint & Security Testing*
+- **Phạm vi thực hiện:** Xác thực người dùng & phân quyền Admin; nhận diện thiết bị phía client; bảo vệ route/API Admin và kiểm thử các kịch bản gian lận.
+- **Giới hạn file phụ trách:**
+  - `src/lib/supabase/auth.ts` *(Google OAuth, Email/Password, check role Admin)*
+  - `src/lib/fingerprint.ts` *(tích hợp Device Fingerprint phía client)*
+  - `src/middleware.ts` *(guard bảo vệ `/admin` và `/api/admin/*`)*
+  - `src/app/api/admin/` *(API xóa phiếu gian lận, cấu hình IP & cổng vote)*
+  - `tests/security/` *(kịch bản/script test chống gian lận)*
+- **Những việc sẽ làm:**
+  - [ ] Cấu hình **Supabase Auth**: Google OAuth + Email/Password (bắt buộc bật **Confirm Email**) và phân quyền `role = 'admin'`.
+  - [ ] Viết `middleware.ts` chặn truy cập `/admin` và `/api/admin/*` nếu chưa đăng nhập hoặc không phải Admin.
+  - [ ] Tích hợp `@fingerprintjs/fingerprintjs` trong `src/lib/fingerprint.ts` để gửi mã thiết bị lên `/api/vote` (khóa khi mở trình duyệt khác/ẩn danh trên cùng máy).
+  - [ ] Xây dựng các API `/api/admin/*`: xem danh sách phiếu chi tiết, xóa phiếu gian lận, cập nhật cấu hình giới hạn IP & đóng/mở cổng vote.
+  - [ ] Kiểm thử toàn bộ kịch bản gian lận (vote 2 lần cùng Google, trùng MSSV, đổi trình duyệt/ẩn danh, gọi thẳng `/api/vote` bằng payload giả/XSS).

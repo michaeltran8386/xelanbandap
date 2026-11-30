@@ -1,2 +1,1 @@
-# Bài toán: Web bình chọn nhóm
-- Tôi yêu FPT <3
+# Tôi yêu FPT <3

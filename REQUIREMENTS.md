@@ -1,6 +1,6 @@
 # Đặc tả yêu cầu – Web bình chọn nhóm
 
-> Phiên bản: 1.1 · Ngày: 30/11/2026 · Đã được chủ sản phẩm duyệt toàn bộ đề xuất
+> Phiên bản: 1.2 · Ngày: 30/11/2026 · Đã duyệt toàn bộ đề xuất; bổ sung chặn IP và khoá theo thiết bị sau khi đối chiếu `security.md`
 > Tech stack: Vercel (frontend/hosting) + Supabase (PostgreSQL, Auth, Realtime, Storage)
 
 **Trạng thái yêu cầu**
@@ -25,6 +25,7 @@
 6. [Edge cases](#6-edge-cases)
 7. [Câu hỏi mở, giả định & rủi ro](#7-câu-hỏi-mở-giả-định--rủi-ro)
 8. [Traceability](#8-traceability)
+9. [Đối chiếu với security.md](#9-đối-chiếu-với-securitymd)
 
 ---
 
@@ -32,7 +33,7 @@
 
 ### 1.1 Mục đích
 
-Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo. Kết quả được lưu trên cơ sở dữ liệu dùng chung (không mất khi tải lại trang) và cập nhật **real-time** cho mọi người. Hệ thống có cơ chế chống gian lận: bắt buộc đăng nhập, mỗi tài khoản và mỗi MSSV chỉ được 1 phiếu trong mỗi cuộc vote, ghi log và gắn cờ IP.
+Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo. Kết quả được lưu trên cơ sở dữ liệu dùng chung (không mất khi tải lại trang) và cập nhật **real-time** cho mọi người. Hệ thống có cơ chế chống gian lận: bắt buộc đăng nhập, mỗi tài khoản, mỗi MSSV và mỗi thiết bị chỉ được 1 phiếu trong mỗi cuộc vote, ghi log, gắn cờ hoặc chặn theo IP.
 
 ### 1.2 Mục tiêu nghiệp vụ
 
@@ -51,11 +52,12 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 - Nhiều cuộc vote, mỗi cuộc có danh sách nhóm riêng
 - Bình chọn, đổi phiếu, xem phiếu của mình
 - Kết quả real-time theo nhóm
-- Trang quản trị: quản lý cuộc vote, tổng quan, ai vote cho ai, huỷ phiếu, mở quyền vote lại, cờ IP, log hành vi, quản lý quyền người dùng
+- Trang quản trị: quản lý cuộc vote, tổng quan, ai vote cho ai, huỷ phiếu, mở quyền vote lại, chính sách IP (gắn cờ / chặn), log hành vi, quản lý quyền người dùng
 
 **Ngoài phạm vi**
 - LocalStorage làm nơi lưu dữ liệu (❌ Rejected – đã thay bằng Supabase)
-- Chặn phiếu theo IP (chỉ ghi log + gắn cờ)
+- Xoá hẳn phiếu gian lận (thay bằng huỷ phiếu có lý do – BR-12)
+- Một cổng bật/tắt vote chung cho toàn hệ thống (thay bằng giờ mở/đóng riêng của từng cuộc vote – BR-10)
 - Ứng dụng mobile native, gửi email thông báo, xuất báo cáo file
 
 ### 1.4 Actors
@@ -121,11 +123,11 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
   1. User xem danh sách nhóm (tên, mô tả, ảnh, link).
   2. User chọn đúng 1 nhóm, bấm "Gửi phiếu".
   3. Hệ thống kiểm tra BR-06, BR-07, BR-13, BR-15.
-  4. Lưu phiếu kèm MSSV tại thời điểm vote, IP, thời gian; ghi log.
+  4. Lưu phiếu kèm MSSV tại thời điểm vote, IP, mã thiết bị (device fingerprint), thời gian; ghi log.
   5. Hiện "Đã gửi phiếu cho [Nhóm X]"; kết quả real-time cập nhật.
 - **Alternative (đổi phiếu):** User đã vote → bấm "Đổi phiếu", chọn nhóm khác, xác nhận → phiếu chuyển sang nhóm mới; log ghi nhóm cũ → nhóm mới.
-- **Exception:** Cuộc vote chưa mở / đã đóng, MSSV đã vote trong cuộc vote này, phiếu đã bị huỷ và chưa được mở quyền vote lại, chọn cùng nhóm đang vote, lỗi mạng.
-- **Rules:** BR-06, BR-07, BR-08, BR-13, BR-15, BR-17
+- **Exception:** Cuộc vote chưa mở / đã đóng, MSSV đã vote trong cuộc vote này, thiết bị đã được tài khoản khác dùng để vote trong cuộc vote này, IP vượt giới hạn (khi bật chế độ chặn), phiếu đã bị huỷ và chưa được mở quyền vote lại, chọn cùng nhóm đang vote, lỗi mạng.
+- **Rules:** BR-06, BR-07, BR-08, BR-13, BR-14, BR-15, BR-17, BR-23
 
 ### F5 – Kết quả real-time
 
@@ -159,8 +161,8 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 
 - **Actor:** Admin
 - **Main flow:** Trang chi tiết cuộc vote cho Admin gồm:
-  - Tổng quan: tổng phiếu hợp lệ, số phiếu bị huỷ, phiếu và % theo nhóm, số cờ IP.
-  - Bảng phiếu: họ tên, email, MSSV (lưu trên phiếu), nhóm, thời gian vote / đổi gần nhất, IP, trạng thái, cờ IP.
+  - Tổng quan: tổng phiếu hợp lệ, số phiếu bị huỷ, phiếu và % theo nhóm, số cờ IP, số lần vote bị chặn (IP / thiết bị).
+  - Bảng phiếu: họ tên, email, MSSV (lưu trên phiếu), nhóm, thời gian vote / đổi gần nhất, IP, mã thiết bị, trạng thái, cờ IP.
   - Lọc theo nhóm, trạng thái, có cờ; tìm theo tên / email / MSSV.
 - **Rules:** BR-20
 
@@ -172,10 +174,13 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 - **Exception:** Không nhập lý do; mở quyền khi cuộc vote đã đóng.
 - **Rules:** BR-12, BR-13
 
-### F10 – Cờ cảnh báo IP
+### F10 – Chính sách IP (gắn cờ / chặn)
 
 - **Actor:** Admin
-- **Main flow:** Khi số phiếu từ cùng một IP trong một cuộc vote đạt ngưỡng, các phiếu đó được gắn cờ và hiển thị trong F8. Không chặn phiếu.
+- **Cấu hình:** Admin vào "Cài đặt chống gian lận", chọn chế độ IP: **Chỉ gắn cờ** (mặc định) hoặc **Chặn**, và đặt giới hạn **N** phiếu / IP / cuộc vote. Cấu hình áp dụng cho mọi cuộc vote; thay đổi có hiệu lực từ lần vote tiếp theo, không ảnh hưởng phiếu đã ghi.
+- **Chế độ Chỉ gắn cờ:** khi số phiếu cùng IP trong một cuộc vote đạt N, các phiếu đó được gắn cờ trong F8; phiếu vẫn được tính.
+- **Chế độ Chặn:** phiếu mới thứ N+1 từ cùng IP trong một cuộc vote bị từ chối: "Mạng của bạn đã đạt giới hạn số phiếu cho cuộc vote này"; ghi log "vote bị từ chối – IP". Phiếu đã có vẫn được gắn cờ khi đạt N.
+- **Lưu ý:** đổi phiếu của tài khoản đã vote không tính là phiếu mới.
 - **Rules:** BR-14
 
 ### F11 – Log hành vi
@@ -210,7 +215,7 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 | BR-11 | Quyền sửa theo trạng thái | Sắp diễn ra: sửa mọi thứ, được xoá cuộc vote. Đang mở: chỉ sửa tiêu đề, mô tả, **gia hạn** giờ đóng, đóng sớm; không thêm / xoá nhóm. Đã đóng: chỉ xem | Thao tác không được phép → ẩn / vô hiệu nút và server từ chối | F7 | ✅ |
 | BR-12 | Huỷ phiếu | Admin huỷ phiếu phải nhập lý do | Phiếu → *Đã huỷ*, không xoá, không tính; User thấy lý do; ghi log | F6, F9 | ✅ |
 | BR-13 | Vote lại sau khi bị huỷ | Mặc định không được vote lại trong cuộc vote đó | Chỉ khi Admin "Mở quyền vote lại" (cuộc vote còn mở) thì User được gửi phiếu mới | F4, F9 | ✅ |
-| BR-14 | Cờ IP | Lưu IP mỗi lần vote / đổi phiếu. Số phiếu cùng IP trong một cuộc vote ≥ ngưỡng → gắn cờ | Không chặn phiếu; Admin thấy cờ. Ngưỡng do team security quyết định | F8, F10 | ✅ / ❓ ngưỡng |
+| BR-14 | Chính sách IP | Lưu IP (lấy ở server) mỗi lần vote / đổi phiếu. Admin chọn chế độ **Chỉ gắn cờ** hoặc **Chặn** và giới hạn N phiếu / IP / cuộc vote (cấu hình chung) | Gắn cờ: đạt N → gắn cờ, vẫn tính phiếu. Chặn: phiếu mới thứ N+1 từ IP đó bị từ chối. Đổi phiếu không tính là phiếu mới | F4, F8, F10 | ✅ (giá trị N mặc định ❓) |
 | BR-15 | Admin không vote | Tài khoản vai trò Admin | Không hiển thị form vote; server từ chối | F4 | ✅ |
 | BR-16 | An toàn phân quyền | Admin đầu tiên gán trực tiếp trong database; Admin không tự hạ quyền; hệ thống luôn còn ≥ 1 Admin | Vi phạm → từ chối kèm thông báo | F12 | ✅ |
 | BR-17 | Log hành vi | Ghi 4 nhóm sự kiện: (1) vote, đổi phiếu, vote bị từ chối; (2) đăng ký, đăng nhập thành công / thất bại; (3) tạo / sửa hồ sơ, nhập MSSV bị từ chối; (4) thao tác Admin (tạo / sửa / xoá / đóng sớm vote, huỷ phiếu, mở quyền vote lại, cấp / hạ quyền) | Mỗi dòng: thời gian, người thực hiện, IP, loại sự kiện, chi tiết. Log chỉ đọc, không sửa / xoá từ giao diện | F11 | ✅ |
@@ -219,6 +224,7 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 | BR-20 | Tổng quan cuộc vote | Gồm tổng phiếu hợp lệ, số phiếu huỷ, phiếu & % theo nhóm, số cờ IP | Chỉ Admin xem | F8 | ✅ |
 | BR-21 | Dữ liệu cuộc vote hợp lệ | Tiêu đề bắt buộc (≤ 150 ký tự); giờ đóng > giờ mở; ≥ 2 nhóm; tên nhóm bắt buộc, không trùng trong cùng cuộc vote | Vi phạm → báo lỗi tại trường tương ứng | F7 | ✅ |
 | BR-22 | Múi giờ | Hiển thị giờ theo Asia/Ho_Chi_Minh; mọi kiểm tra thời gian dùng giờ server | — | F3, F4, F7 | ✅ |
+| BR-23 | Khoá theo thiết bị | Mỗi phiếu lưu mã thiết bị (device fingerprint). Trong một cuộc vote, một thiết bị chỉ được dùng để vote cho **1 tài khoản** | Tài khoản khác vote từ thiết bị đã dùng → từ chối: "Thiết bị này đã được dùng để bình chọn trong cuộc vote này"; ghi log. Cùng tài khoản đổi phiếu hoặc vote lại (khi được Admin mở quyền) thì không bị chặn | F4, F8 | ✅ |
 
 ---
 
@@ -244,7 +250,7 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 |---|---|---|---|---|---|---|---|
 | FR-08 | Danh sách cuộc vote | User, Admin | Liệt kê cuộc vote: tiêu đề, trạng thái, giờ mở / đóng, nhãn tình trạng vote của User | — | Sắp xếp: Đang mở → Sắp diễn ra → Đã đóng; empty state khi không có | Must | AC-08 |
 | FR-09 | Chi tiết cuộc vote | User, Admin | Hiển thị mô tả, danh sách nhóm (tên, mô tả, ảnh, link), kết quả, phiếu của tôi | — | Sắp diễn ra: hiện "Cuộc vote bắt đầu lúc …"; Đã đóng: "Cuộc vote đã kết thúc" | Must | AC-09 |
-| FR-10 | Gửi phiếu | User | Chọn 1 nhóm → "Gửi phiếu" → lưu phiếu kèm MSSV hiện tại, IP, thời gian | BR-02, BR-06, BR-07, BR-13, BR-15, BR-18 | Phiếu hợp lệ được lưu; thông báo thành công; kết quả cập nhật; ghi log | Must | AC-10 |
+| FR-10 | Gửi phiếu | User | Chọn 1 nhóm → "Gửi phiếu" → lưu phiếu kèm MSSV hiện tại, IP, mã thiết bị, thời gian | BR-02, BR-06, BR-07, BR-13, BR-14, BR-15, BR-18, BR-23 | Phiếu hợp lệ được lưu; thông báo thành công; kết quả cập nhật; ghi log | Must | AC-10 |
 | FR-11 | Đổi phiếu | User | Đã vote → "Đổi phiếu" → chọn nhóm khác → xác nhận | BR-07; nhóm mới khác nhóm hiện tại; phiếu đang *Hợp lệ* | Phiếu chuyển nhóm; log ghi nhóm cũ → nhóm mới, IP, thời gian | Must | AC-11 |
 | FR-12 | Kết quả real-time | User, Admin | Số phiếu hợp lệ + % mỗi nhóm, tổng phiếu; tự cập nhật qua Supabase Realtime | BR-09 | Thay đổi hiển thị trong ≤ 3 giây sau khi phiếu được ghi; tải lại trang vẫn đúng số liệu | Must | AC-12 |
 | FR-13 | Phiếu của tôi | User | Hiện nhóm đã vote, thời gian; nếu đã huỷ hiện lý do | — | Đúng trạng thái phiếu hiện tại | Must | AC-13 |
@@ -263,7 +269,7 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 | FR-21 | Ai vote cho ai | Admin | Bảng phiếu (F8) có lọc và tìm kiếm | — | Hiển thị đủ cột; chỉ Admin truy cập được (server kiểm tra quyền) | Must | AC-21 |
 | FR-22 | Huỷ phiếu | Admin | Chọn phiếu → nhập lý do → xác nhận | BR-12; lý do bắt buộc, ≤ 500 ký tự | Phiếu *Đã huỷ*, kết quả giảm 1; User thấy lý do; ghi log | Must | AC-22 |
 | FR-23 | Mở quyền vote lại | Admin | Phiếu *Đã huỷ* + cuộc vote Đang mở → "Mở quyền vote lại" | BR-13 | User gửi được phiếu mới; phiếu cũ vẫn lưu trạng thái *Đã huỷ* trong lịch sử; ghi log | Should | AC-23 |
-| FR-24 | Cờ IP | Hệ thống | Đếm phiếu theo IP trong từng cuộc vote, gắn cờ khi đạt ngưỡng | BR-14 | Cờ hiển thị trong F8; không chặn phiếu | Should | AC-24 |
+| FR-24 | Chính sách IP | Admin, Hệ thống | Admin cấu hình chế độ (gắn cờ / chặn) và N; hệ thống đếm phiếu theo IP trong từng cuộc vote | BR-14; N là số nguyên ≥ 1 | Gắn cờ hoặc từ chối đúng theo chế độ; thay đổi cấu hình được ghi log | Must | AC-24 |
 | FR-25 | Log hành vi | Admin | Xem, lọc log theo BR-17 | — | Log đầy đủ, chỉ đọc; chỉ Admin truy cập | Must | AC-25 |
 | FR-26 | Cấp / hạ quyền | Admin | Trang quản lý người dùng | BR-16 | Vai trò thay đổi, có hiệu lực ở request tiếp theo; ghi log | Must | AC-26 |
 
@@ -274,6 +280,7 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 | FR-27 | Kiểm tra phía server | Mọi luật (BR-04 → BR-16) phải được kiểm tra ở server / database (RLS, ràng buộc unique, function), không chỉ ở giao diện | Must |
 | FR-28 | Phản hồi thao tác | Mọi nút gửi có trạng thái đang xử lý (disable + loading) để tránh gửi trùng; mọi lỗi hiện thông báo dễ hiểu bằng tiếng Việt | Must |
 | FR-29 | Responsive | Dùng tốt trên điện thoại (≥ 360px) và máy tính | Should |
+| FR-30 | Khoá theo thiết bị | Client gửi mã thiết bị kèm phiếu; server kiểm tra BR-23 trước khi ghi; ràng buộc unique (cuộc vote, mã thiết bị) ở database. Kiểm thử theo AC-27 | Must |
 
 ---
 
@@ -385,8 +392,16 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 - ✘ Given phiếu đã huỷ và chưa được mở quyền, When user gửi phiếu, Then bị từ chối với "Phiếu của bạn đã bị huỷ, không thể bình chọn lại".
 - ✘ Given cuộc vote Đã đóng, Then không có nút mở quyền.
 
-### AC-24 – Cờ IP (FR-24)
-- ✔ Given ngưỡng N, When phiếu thứ N từ cùng IP được ghi, Then cả N phiếu được gắn cờ; phiếu vẫn được tính.
+### AC-24 – Chính sách IP (FR-24)
+- ✔ Given chế độ Chỉ gắn cờ, N = 3, When phiếu thứ 3 từ cùng IP được ghi, Then cả 3 phiếu được gắn cờ và vẫn được tính.
+- ✘ Given chế độ Chặn, N = 3, When tài khoản thứ 4 vote từ cùng IP, Then bị từ chối "Mạng của bạn đã đạt giới hạn số phiếu cho cuộc vote này" và ghi log.
+- ✔ Given chế độ Chặn và IP đã đạt N, When một tài khoản đã vote từ IP đó đổi phiếu, Then đổi thành công.
+- ✔ When Admin đổi chế độ hoặc N, Then áp dụng từ lần vote tiếp theo và ghi log.
+
+### AC-27 – Khoá theo thiết bị (FR-30)
+- ✘ Given tài khoản A đã vote từ thiết bị X trong cuộc vote V, When tài khoản B vote trong V từ thiết bị X (kể cả trình duyệt ẩn danh), Then bị từ chối "Thiết bị này đã được dùng để bình chọn trong cuộc vote này".
+- ✔ Given cùng tình huống, When tài khoản B vote trong cuộc vote khác, Then thành công.
+- ✔ When tài khoản A đổi phiếu từ thiết bị X, Then thành công.
 
 ### AC-25 – Log (FR-25)
 - ✔ Mỗi hành động trong BR-17 tạo đúng 1 dòng log có đủ thời gian, người thực hiện, IP, loại, chi tiết.
@@ -418,8 +433,11 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 | E13 | Xoá nhóm / cuộc vote khi Sắp diễn ra | Không có phiếu nên xoá an toàn; ảnh đã upload cũng được xoá khỏi Storage | ✅ |
 | E14 | Gia hạn giờ đóng khi cuộc vote đã đóng tự động | Không cho phép (Đã đóng chỉ xem) | ✅ |
 | E15 | User bị huỷ phiếu, được mở quyền, rồi lại bị huỷ lần nữa | Áp dụng lại BR-13: không vote lại được trừ khi Admin mở quyền lần nữa | ✅ |
-| E16 | Nhiều sinh viên dùng chung wifi trường | Cùng IP → có thể bị gắn cờ nhưng không bị chặn; Admin tự đánh giá | ✅ |
+| E16 | Nhiều sinh viên dùng chung wifi trường | Chế độ Chỉ gắn cờ: bị gắn cờ, không chặn. Chế độ Chặn: người thứ N+1 bị chặn → Admin nên đặt N đủ lớn hoặc chuyển sang Chỉ gắn cờ | ✅ |
 | E17 | MSSV có khoảng trắng: `" se201697 "` | Bỏ khoảng trắng đầu/cuối, đổi in hoa → `SE201697` | ✅ |
+| E18 | Nhiều sinh viên dùng chung một máy (phòng lab) | Chỉ người đầu tiên vote được trong mỗi cuộc vote; người sau bị chặn bởi BR-23 | ❓ (Q5) |
+| E19 | Không lấy được mã thiết bị (trình duyệt chặn script, extension chống tracking) | Cần quyết định: từ chối phiếu hay cho qua và gắn cờ | ❓ (Q6) |
+| E20 | Cùng thiết bị nhưng mã thiết bị thay đổi (cập nhật hoặc đổi trình duyệt) | Fingerprint không tuyệt đối; hệ thống coi là thiết bị mới. Các lớp tài khoản / MSSV / IP vẫn áp dụng | ✅ |
 
 ---
 
@@ -429,9 +447,11 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 
 | ID | Câu hỏi | Người quyết định |
 |---|---|---|
-| Q1 | Ngưỡng số phiếu cùng IP để gắn cờ là bao nhiêu? Cố định hay Admin cấu hình theo từng cuộc vote? | Team security |
+| Q1 | Giá trị N mặc định và chế độ IP mặc định khi mới triển khai là gì? (Admin đổi được sau) | Team security |
 | Q2 | User đã vote rồi được cấp quyền Admin thì phiếu cũ xử lý thế nào? (E11) | Chủ sản phẩm |
 | Q3 | Google và email cùng địa chỉ có gộp thành 1 tài khoản không? (E12) | Chủ sản phẩm / Dev |
+| Q5 | Dùng chung máy phòng lab bị BR-23 chặn: chấp nhận, hay Admin được "mở khoá thiết bị" cho từng trường hợp? (E18) | Chủ sản phẩm |
+| Q6 | Không lấy được mã thiết bị thì từ chối phiếu hay cho qua và gắn cờ? (E19) | Chủ sản phẩm / Team security |
 
 ### 7.2 Đề xuất đã được duyệt (30/11/2026)
 
@@ -448,10 +468,12 @@ Toàn bộ đề xuất của analyst đã được chủ sản phẩm duyệt v
 | Rủi ro | Ảnh hưởng | Giảm thiểu |
 |---|---|---|
 | Người dùng nhập MSSV của người khác | Người thật không vote được | Log + Admin huỷ phiếu; chủ MSSV báo Admin |
-| Tạo nhiều tài khoản email ảo | Gian lận số phiếu | Bắt buộc xác thực email, MSSV duy nhất, cờ IP, log |
+| Tạo nhiều tài khoản email ảo | Gian lận số phiếu | Bắt buộc xác thực email, MSSV duy nhất, khoá theo thiết bị, chính sách IP, log |
 | Chỉ kiểm tra luật ở giao diện | Bị gọi API trực tiếp để vote nhiều lần | FR-27: RLS + ràng buộc unique + function phía server |
 | Lộ dữ liệu cá nhân (email, MSSV) | Vi phạm quyền riêng tư | RLS: User chỉ đọc phiếu của mình; chỉ Admin đọc bảng phiếu và log |
-| Wifi chung gây nhiều cờ giả | Admin mất thời gian | Ngưỡng cờ hợp lý (Q1); cờ chỉ mang tính tham khảo |
+| Wifi chung gây nhiều cờ giả / chặn nhầm | Admin mất thời gian; sinh viên thật không vote được | N đủ lớn (Q1); ưu tiên chế độ Chỉ gắn cờ khi vote tại trường |
+| Máy dùng chung bị khoá theo thiết bị | Sinh viên thật không vote được | Quyết định Q5 |
+| Device fingerprint bị giả mạo / thay đổi | Lớp chặn thiết bị bị vượt qua | Chỉ là lớp bổ sung; vẫn dựa vào tài khoản, MSSV, IP và log |
 
 ---
 
@@ -462,12 +484,29 @@ Toàn bộ đề xuất của analyst đã được chủ sản phẩm duyệt v
 | G1 | F1 Đăng nhập | BR-01, BR-18 | FR-01 → FR-05 | AC-01 → AC-05 |
 | G1, G3 | F2 Hồ sơ | BR-02 → BR-05 | FR-06, FR-07 | AC-06, AC-07 |
 | G1 | F3 Danh sách cuộc vote | BR-10 | FR-08, FR-09 | AC-08, AC-09 |
-| G1, G3 | F4 Bình chọn & đổi phiếu | BR-06 → BR-08, BR-13, BR-15 | FR-10, FR-11, FR-27, FR-28 | AC-10, AC-11 |
+| G1, G3 | F4 Bình chọn & đổi phiếu | BR-06 → BR-08, BR-13 → BR-15, BR-23 | FR-10, FR-11, FR-27, FR-28 | AC-10, AC-11 |
 | G2 | F5 Kết quả real-time | BR-09 | FR-12 | AC-12 |
 | G1 | F6 Phiếu của tôi | BR-12 | FR-13 | AC-13 |
 | G4 | F7 Quản lý cuộc vote | BR-10, BR-11, BR-19, BR-21, BR-22 | FR-14 → FR-19 | AC-14 → AC-19 |
 | G4 | F8 Tổng quan & ai vote ai | BR-20 | FR-20, FR-21 | AC-20, AC-21 |
 | G3, G4 | F9 Huỷ phiếu & vote lại | BR-12, BR-13 | FR-22, FR-23 | AC-22, AC-23 |
-| G3 | F10 Cờ IP | BR-14 | FR-24 | AC-24 |
+| G3 | F10 Chính sách IP | BR-14 | FR-24 | AC-24 |
+| G3 | F4 Khoá theo thiết bị | BR-23 | FR-30 | AC-27 |
 | G3, G4 | F11 Log hành vi | BR-17 | FR-25 | AC-25 |
 | G4 | F12 Quản lý người dùng | BR-16 | FR-26 | AC-26 |
+
+---
+
+## 9. Đối chiếu với `security.md`
+
+Ngày 30/11/2026 chủ sản phẩm đã chốt các điểm lệch giữa `security.md` (team security) và tài liệu này. **`REQUIREMENTS.md` là nguồn chuẩn**; team security cần cập nhật `security.md` và schema theo cột "Quyết định".
+
+| Điểm | `security.md` hiện tại | Quyết định | Việc cần làm cho team security |
+|---|---|---|---|
+| Số lần vote | `votes` có `UNIQUE(user_id)`, `UNIQUE(email)`, `UNIQUE(mssv)` trên toàn hệ thống | Theo requirement: 1 phiếu mỗi cuộc vote (BR-06) | Unique theo `(poll_id, user_id)`, `(poll_id, mssv_on_vote)`; bỏ unique email trên `votes`; MSSV unique toàn hệ thống đặt ở bảng hồ sơ (BR-04) |
+| Chặn IP | Admin bật/tắt chặn, giới hạn N / IP | Theo `security.md`: có thể chặn (BR-14, đã cập nhật) | Giữ thiết kế; N tính theo **từng cuộc vote**; đổi phiếu không tính là phiếu mới |
+| Device fingerprint | Khoá không cho vote lại từ thiết bị đã ghi nhận | Theo `security.md`: khoá (BR-23, đã thêm) | Unique `(poll_id, device_fingerprint)`; cùng tài khoản đổi phiếu không bị chặn; chờ Q5, Q6 |
+| Phiếu gian lận | Admin **xoá** phiếu | Theo requirement: **huỷ** có lý do, không xoá; có mở quyền vote lại (BR-12, BR-13) | Thêm cột trạng thái, lý do huỷ; API huỷ / mở quyền thay cho xoá |
+| Đổi phiếu | Không nhắc tới | Được đổi khi cuộc vote còn mở (BR-07) | API đổi phiếu; ghi log nhóm cũ → mới |
+| MSSV | Chỉ chấp nhận danh sách tiền tố (SE, HE, QE…) | Theo requirement: `^[A-Z]{2}\d{6}$` (BR-03) | Sửa Zod schema |
+| Cổng vote | Một nút bật/tắt chung trong bảng `settings` | Theo requirement: giờ mở/đóng riêng từng cuộc vote, Admin đóng sớm (BR-10) | Thêm bảng `polls`; `settings` chỉ còn cấu hình chống gian lận |

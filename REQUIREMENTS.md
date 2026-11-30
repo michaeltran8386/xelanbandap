@@ -1,6 +1,6 @@
 # Đặc tả yêu cầu – Web bình chọn nhóm
 
-> Phiên bản: 1.2 · Ngày: 30/11/2026 · Đã duyệt toàn bộ đề xuất; bổ sung chặn IP và khoá theo thiết bị sau khi đối chiếu `security.md`
+> Phiên bản: 1.3 · Ngày: 30/11/2026 · Bổ sung danh sách lớp từ Google Sheet: chỉ thành viên được vote, không vote nhóm mình
 > Tech stack: Vercel (frontend/hosting) + Supabase (PostgreSQL, Auth, Realtime, Storage)
 
 **Trạng thái yêu cầu**
@@ -33,7 +33,7 @@
 
 ### 1.1 Mục đích
 
-Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo. Kết quả được lưu trên cơ sở dữ liệu dùng chung (không mất khi tải lại trang) và cập nhật **real-time** cho mọi người. Hệ thống có cơ chế chống gian lận: bắt buộc đăng nhập, mỗi tài khoản, mỗi MSSV và mỗi thiết bị chỉ được 1 phiếu trong mỗi cuộc vote, ghi log, gắn cờ hoặc chặn theo IP.
+Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo. Danh sách nhóm và thành viên của mỗi cuộc vote được import từ Google Sheet; chỉ sinh viên có tên và MSSV trong danh sách mới được vote, và không được vote cho nhóm của mình. Kết quả được lưu trên cơ sở dữ liệu dùng chung (không mất khi tải lại trang) và cập nhật **real-time** cho mọi người. Hệ thống có cơ chế chống gian lận: bắt buộc đăng nhập, mỗi tài khoản, mỗi MSSV và mỗi thiết bị chỉ được 1 phiếu trong mỗi cuộc vote, ghi log, gắn cờ hoặc chặn theo IP.
 
 ### 1.2 Mục tiêu nghiệp vụ
 
@@ -43,13 +43,14 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 | G2 | Kết quả chính xác, lưu bền vững, hiển thị real-time |
 | G3 | Hạn chế gian lận (vote nhiều lần, nhiều tài khoản) |
 | G4 | Admin tổ chức và giám sát cuộc vote đầy đủ |
+| G5 | Chỉ thành viên lớp được vote, và vote công bằng (không vote nhóm mình) |
 
 ### 1.3 Phạm vi
 
 **Trong phạm vi**
 - Đăng ký / đăng nhập (Google, Email + mật khẩu)
 - Hồ sơ người dùng (họ tên, MSSV)
-- Nhiều cuộc vote, mỗi cuộc có danh sách nhóm riêng
+- Nhiều cuộc vote, mỗi cuộc có danh sách nhóm và thành viên riêng, import từ Google Sheet
 - Bình chọn, đổi phiếu, xem phiếu của mình
 - Kết quả real-time theo nhóm
 - Trang quản trị: quản lý cuộc vote, tổng quan, ai vote cho ai, huỷ phiếu, mở quyền vote lại, chính sách IP (gắn cờ / chặn), log hành vi, quản lý quyền người dùng
@@ -118,16 +119,16 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 - **Mục đích:** User gửi hoặc đổi phiếu cho 1 nhóm.
 - **Actor:** User
 - **Trigger:** Mở chi tiết một cuộc vote **Đang mở**.
-- **Preconditions:** Đã đăng nhập, đã có hồ sơ, email đã xác thực (nếu đăng ký bằng email), không phải Admin.
+- **Preconditions:** Đã đăng nhập, đã có hồ sơ, email đã xác thực (nếu đăng ký bằng email), không phải Admin, có tên trong danh sách thành viên của cuộc vote (BR-25).
 - **Main flow (vote lần đầu):**
-  1. User xem danh sách nhóm (tên, mô tả, ảnh, link).
+  1. User xem danh sách nhóm (tên, mô tả, ảnh, link, thành viên); nhóm của chính user có nhãn "Nhóm của bạn" và không chọn được.
   2. User chọn đúng 1 nhóm, bấm "Gửi phiếu".
-  3. Hệ thống kiểm tra BR-06, BR-07, BR-13, BR-15.
+  3. Hệ thống kiểm tra BR-06, BR-07, BR-13, BR-14, BR-15, BR-23, BR-25, BR-26.
   4. Lưu phiếu kèm MSSV tại thời điểm vote, IP, mã thiết bị (device fingerprint), thời gian; ghi log.
   5. Hiện "Đã gửi phiếu cho [Nhóm X]"; kết quả real-time cập nhật.
 - **Alternative (đổi phiếu):** User đã vote → bấm "Đổi phiếu", chọn nhóm khác, xác nhận → phiếu chuyển sang nhóm mới; log ghi nhóm cũ → nhóm mới.
-- **Exception:** Cuộc vote chưa mở / đã đóng, MSSV đã vote trong cuộc vote này, thiết bị đã được tài khoản khác dùng để vote trong cuộc vote này, IP vượt giới hạn (khi bật chế độ chặn), phiếu đã bị huỷ và chưa được mở quyền vote lại, chọn cùng nhóm đang vote, lỗi mạng.
-- **Rules:** BR-06, BR-07, BR-08, BR-13, BR-14, BR-15, BR-17, BR-23
+- **Exception:** Cuộc vote chưa mở / đã đóng, không có trong danh sách hoặc họ tên / MSSV không khớp, chọn nhóm của mình, MSSV đã vote trong cuộc vote này, thiết bị đã được tài khoản khác dùng để vote trong cuộc vote này, IP vượt giới hạn (khi bật chế độ chặn), phiếu đã bị huỷ và chưa được mở quyền vote lại, chọn cùng nhóm đang vote, lỗi mạng.
+- **Rules:** BR-06, BR-07, BR-08, BR-13, BR-14, BR-15, BR-17, BR-23, BR-25, BR-26
 
 ### F5 – Kết quả real-time
 
@@ -150,12 +151,12 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 - **Actor:** Admin
 - **Tạo cuộc vote – Main flow:**
   1. Admin nhập tiêu đề, mô tả, giờ mở, giờ đóng.
-  2. Thêm các nhóm: tên (bắt buộc), mô tả, ảnh, link.
+  2. Import danh sách nhóm và thành viên từ Google Sheet (F13), sau đó bổ sung mô tả, ảnh, link cho từng nhóm. Tên nhóm lấy từ sheet.
   3. Ảnh nhập bằng 1 trong 3 cách: dán link ảnh, upload file, dán ảnh từ clipboard (Ctrl+V). Ảnh upload / dán lưu trên Supabase Storage.
   4. Bấm "Tạo" → cuộc vote ở trạng thái Sắp diễn ra (hoặc Đang mở nếu giờ mở ≤ hiện tại).
 - **Sửa / xoá / đóng sớm:** theo BR-11, BR-10.
-- **Exception:** Thiếu tiêu đề, giờ đóng ≤ giờ mở, ít hơn 2 nhóm, ảnh sai định dạng / quá dung lượng, sửa trường không được phép theo trạng thái.
-- **Rules:** BR-10, BR-11, BR-19, BR-21
+- **Exception:** Thiếu tiêu đề, giờ đóng ≤ giờ mở, chưa import danh sách, ít hơn 2 nhóm, ảnh sai định dạng / quá dung lượng, sửa trường không được phép theo trạng thái.
+- **Rules:** BR-10, BR-11, BR-19, BR-21, BR-24
 
 ### F8 – Tổng quan & ai vote cho ai
 
@@ -196,6 +197,24 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 - **Exception:** Tự hạ quyền mình; hạ Admin cuối cùng.
 - **Rules:** BR-16, BR-17
 
+### F13 – Import & quản lý danh sách lớp (Google Sheet)
+
+- **Mục đích:** Lấy danh sách nhóm và thành viên của lớp để chỉ thành viên mới được vote và không vote cho nhóm của mình.
+- **Actor:** Admin
+- **Trigger:** Tạo cuộc vote mới, hoặc vào tab "Danh sách lớp" của một cuộc vote.
+- **Preconditions:** Sheet được chia sẻ quyền xem cho "Bất kỳ ai có đường liên kết".
+- **Main flow (import):**
+  1. Admin dán link Google Sheet và bấm "Import".
+  2. Server đọc sheet (đúng tab trong link), nhận diện 3 cột **Nhóm**, **MSSV**, **Họ tên** theo dòng tiêu đề.
+  3. Server chuẩn hoá dữ liệu (MSSV in hoa, bỏ khoảng trắng thừa) và kiểm tra theo BR-27.
+  4. Hệ thống hiện màn hình xem trước: số nhóm, số thành viên, danh sách theo nhóm.
+  5. Admin bấm "Xác nhận" → nhóm và thành viên được lưu vào cuộc vote; ghi log.
+- **Alternative (import lại):** Khi cuộc vote Sắp diễn ra, Admin import lại → thay toàn bộ danh sách; nhóm trùng tên giữ lại mô tả, ảnh, link đã nhập.
+- **Alternative (sửa thủ công):** Admin thêm / sửa / xoá thành viên, chuyển thành viên sang nhóm khác ngay trên web theo BR-28.
+- **Exception:** Link sai hoặc sheet không chia sẻ công khai, thiếu cột bắt buộc, dòng thiếu dữ liệu, MSSV sai định dạng, MSSV trùng trong sheet, ít hơn 2 nhóm → không cho xác nhận, hiện danh sách lỗi kèm số dòng.
+- **Output:** Danh sách nhóm (tên lấy từ cột Nhóm) và thành viên (MSSV, họ tên, nhóm) của cuộc vote.
+- **Rules:** BR-24, BR-27, BR-28, BR-17
+
 ---
 
 ## 3. Business rules
@@ -222,9 +241,14 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 | BR-18 | Tài khoản email | Đăng ký bằng email phải xác thực email trước khi vote; mật khẩu ≥ 8 ký tự | Chưa xác thực → "Vui lòng xác thực email trước khi bình chọn" | F1 | ✅ |
 | BR-19 | Ảnh nhóm | Nhập bằng link, upload hoặc dán clipboard. File: JPG / PNG / WebP, ≤ 2MB | Sai → báo lỗi; link hỏng → hiện ảnh mặc định | F7 | ✅ |
 | BR-20 | Tổng quan cuộc vote | Gồm tổng phiếu hợp lệ, số phiếu huỷ, phiếu & % theo nhóm, số cờ IP | Chỉ Admin xem | F8 | ✅ |
-| BR-21 | Dữ liệu cuộc vote hợp lệ | Tiêu đề bắt buộc (≤ 150 ký tự); giờ đóng > giờ mở; ≥ 2 nhóm; tên nhóm bắt buộc, không trùng trong cùng cuộc vote | Vi phạm → báo lỗi tại trường tương ứng | F7 | ✅ |
+| BR-21 | Dữ liệu cuộc vote hợp lệ | Tiêu đề bắt buộc (≤ 150 ký tự); giờ đóng > giờ mở; đã import danh sách lớp; ≥ 2 nhóm; tên nhóm bắt buộc, không trùng trong cùng cuộc vote | Vi phạm → báo lỗi tại trường tương ứng | F7 | ✅ |
 | BR-22 | Múi giờ | Hiển thị giờ theo Asia/Ho_Chi_Minh; mọi kiểm tra thời gian dùng giờ server | — | F3, F4, F7 | ✅ |
 | BR-23 | Khoá theo thiết bị | Mỗi phiếu lưu mã thiết bị (device fingerprint). Trong một cuộc vote, một thiết bị chỉ được dùng để vote cho **1 tài khoản** | Tài khoản khác vote từ thiết bị đã dùng → từ chối: "Thiết bị này đã được dùng để bình chọn trong cuộc vote này"; ghi log. Cùng tài khoản đổi phiếu hoặc vote lại (khi được Admin mở quyền) thì không bị chặn | F4, F8 | ✅ |
+| BR-24 | Danh sách lớp theo cuộc vote | Mỗi cuộc vote có danh sách nhóm và thành viên riêng, import từ một Google Sheet do Admin bấm "Import" (không tự đồng bộ). Admin được sửa danh sách sau khi import | Dữ liệu chỉ thay đổi khi Admin import lại hoặc sửa thủ công | F7, F13 | ✅ |
+| BR-25 | Điều kiện được vote | User chỉ được vote trong một cuộc vote khi **MSSV và họ tên** trong hồ sơ khớp với **một thành viên** trong danh sách của cuộc vote đó, và thành viên đó thuộc một nhóm. So khớp họ tên: bỏ khoảng trắng thừa, không phân biệt hoa thường, **giữ nguyên dấu** | Không khớp → không hiện form vote: "Bạn không có trong danh sách của cuộc vote này. Kiểm tra họ tên và MSSV trong hồ sơ hoặc liên hệ Admin"; server từ chối, ghi log | F4 | ✅ |
+| BR-26 | Không vote nhóm mình | User không được chọn nhóm mà mình là thành viên | Nhóm của user hiện nhãn "Nhóm của bạn" và không chọn được; server từ chối: "Bạn không thể bình chọn cho nhóm của mình" | F4 | ✅ |
+| BR-27 | Kiểm tra file import | Dòng đầu là tiêu đề, có đủ cột Nhóm, MSSV, Họ tên (thứ tự bất kỳ, không phân biệt hoa thường); mọi dòng có đủ 3 giá trị; MSSV đúng BR-03 sau chuẩn hoá; một MSSV chỉ xuất hiện 1 lần; có ≥ 2 nhóm | Có lỗi → chặn import, liệt kê lỗi theo số dòng; dòng trống hoàn toàn được bỏ qua | F13 | ✅ |
+| BR-28 | Sửa danh sách theo trạng thái | Sắp diễn ra: import lại, thêm / sửa / xoá thành viên, chuyển nhóm. Đang mở: không import lại, không thêm / xoá nhóm (BR-11); được thêm / sửa / xoá thành viên và chuyển nhóm. Đã đóng: chỉ xem | Mọi thay đổi ghi log. Xoá thành viên đã vote → phiếu tự huỷ với lý do "Không còn trong danh sách lớp". Chuyển thành viên vào đúng nhóm họ đã vote → phiếu tự huỷ với lý do "Đã chuyển vào nhóm được bình chọn" và tự mở quyền vote lại | F13 | ✅ |
 
 ---
 
@@ -250,7 +274,7 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 |---|---|---|---|---|---|---|---|
 | FR-08 | Danh sách cuộc vote | User, Admin | Liệt kê cuộc vote: tiêu đề, trạng thái, giờ mở / đóng, nhãn tình trạng vote của User | — | Sắp xếp: Đang mở → Sắp diễn ra → Đã đóng; empty state khi không có | Must | AC-08 |
 | FR-09 | Chi tiết cuộc vote | User, Admin | Hiển thị mô tả, danh sách nhóm (tên, mô tả, ảnh, link), kết quả, phiếu của tôi | — | Sắp diễn ra: hiện "Cuộc vote bắt đầu lúc …"; Đã đóng: "Cuộc vote đã kết thúc" | Must | AC-09 |
-| FR-10 | Gửi phiếu | User | Chọn 1 nhóm → "Gửi phiếu" → lưu phiếu kèm MSSV hiện tại, IP, mã thiết bị, thời gian | BR-02, BR-06, BR-07, BR-13, BR-14, BR-15, BR-18, BR-23 | Phiếu hợp lệ được lưu; thông báo thành công; kết quả cập nhật; ghi log | Must | AC-10 |
+| FR-10 | Gửi phiếu | User | Chọn 1 nhóm → "Gửi phiếu" → lưu phiếu kèm MSSV hiện tại, IP, mã thiết bị, thời gian | BR-02, BR-06, BR-07, BR-13, BR-14, BR-15, BR-18, BR-23, BR-25, BR-26 | Phiếu hợp lệ được lưu; thông báo thành công; kết quả cập nhật; ghi log | Must | AC-10 |
 | FR-11 | Đổi phiếu | User | Đã vote → "Đổi phiếu" → chọn nhóm khác → xác nhận | BR-07; nhóm mới khác nhóm hiện tại; phiếu đang *Hợp lệ* | Phiếu chuyển nhóm; log ghi nhóm cũ → nhóm mới, IP, thời gian | Must | AC-11 |
 | FR-12 | Kết quả real-time | User, Admin | Số phiếu hợp lệ + % mỗi nhóm, tổng phiếu; tự cập nhật qua Supabase Realtime | BR-09 | Thay đổi hiển thị trong ≤ 3 giây sau khi phiếu được ghi; tải lại trang vẫn đúng số liệu | Must | AC-12 |
 | FR-13 | Phiếu của tôi | User | Hiện nhóm đã vote, thời gian; nếu đã huỷ hiện lý do | — | Đúng trạng thái phiếu hiện tại | Must | AC-13 |
@@ -259,7 +283,7 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 
 | ID | Tên | Actor | Mô tả & hành vi | Validation | Kết quả mong đợi | Ưu tiên | AC |
 |---|---|---|---|---|---|---|---|
-| FR-14 | Tạo cuộc vote | Admin | Nhập tiêu đề, mô tả, giờ mở, giờ đóng, các nhóm | BR-21, BR-19 | Cuộc vote được tạo, trạng thái tính theo giờ; ghi log | Must | AC-14 |
+| FR-14 | Tạo cuộc vote | Admin | Nhập tiêu đề, mô tả, giờ mở, giờ đóng; import nhóm và thành viên từ Google Sheet; bổ sung thông tin nhóm | BR-19, BR-21, BR-24 | Cuộc vote được tạo, trạng thái tính theo giờ; ghi log | Must | AC-14 |
 | FR-15 | Ảnh nhóm 3 cách | Admin | Dán link / upload file / dán ảnh clipboard | BR-19 | Ảnh hiển thị xem trước trước khi lưu; file lưu trên Supabase Storage | Must | AC-15 |
 | FR-16 | Sửa cuộc vote | Admin | Sửa theo quyền của trạng thái | BR-11, BR-21; gia hạn: giờ đóng mới > giờ đóng cũ và > hiện tại | Lưu thay đổi; ghi log (giá trị cũ → mới) | Must | AC-16 |
 | FR-17 | Xoá cuộc vote | Admin | Chỉ khi Sắp diễn ra; có hộp xác nhận | BR-11 | Cuộc vote và nhóm bị xoá; ghi log | Should | AC-17 |
@@ -281,6 +305,11 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 | FR-28 | Phản hồi thao tác | Mọi nút gửi có trạng thái đang xử lý (disable + loading) để tránh gửi trùng; mọi lỗi hiện thông báo dễ hiểu bằng tiếng Việt | Must |
 | FR-29 | Responsive | Dùng tốt trên điện thoại (≥ 360px) và máy tính | Should |
 | FR-30 | Khoá theo thiết bị | Client gửi mã thiết bị kèm phiếu; server kiểm tra BR-23 trước khi ghi; ràng buộc unique (cuộc vote, mã thiết bị) ở database. Kiểm thử theo AC-27 | Must |
+| FR-31 | Import Google Sheet | Admin dán link sheet → Import → xem trước → xác nhận; server đọc sheet, không cần Admin đăng nhập Google. Kiểm thử theo AC-28 | Must |
+| FR-32 | Sửa danh sách lớp | Admin thêm / sửa / xoá thành viên, chuyển nhóm trên web theo BR-28. Kiểm thử theo AC-29 | Must |
+| FR-33 | Kiểm tra quyền vote theo danh sách | Server kiểm tra BR-25 mỗi lần gửi / đổi phiếu; trang cuộc vote cho biết user có trong danh sách hay không. Kiểm thử theo AC-30 | Must |
+| FR-34 | Chặn vote nhóm mình | Giao diện vô hiệu nhóm của user; server kiểm tra BR-26 mỗi lần gửi / đổi phiếu. Kiểm thử theo AC-31 | Must |
+| FR-35 | Tỉ lệ tham gia | Tổng quan (F8) hiển thị số thành viên đã vote / tổng thành viên, theo từng nhóm; danh sách thành viên chưa vote | Should |
 
 ---
 
@@ -403,6 +432,32 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 - ✔ Given cùng tình huống, When tài khoản B vote trong cuộc vote khác, Then thành công.
 - ✔ When tài khoản A đổi phiếu từ thiết bị X, Then thành công.
 
+### AC-28 – Import Google Sheet (FR-31)
+- ✔ Given sheet công khai có cột Nhóm, MSSV, Họ tên, 30 dòng, 6 nhóm, When Import và xác nhận, Then cuộc vote có 6 nhóm, 30 thành viên.
+- ✔ Given MSSV trong sheet là `se201697`, Then lưu thành `SE201697`.
+- ✘ Given sheet không chia sẻ công khai, Then báo "Không đọc được sheet. Hãy chia sẻ quyền xem cho bất kỳ ai có đường liên kết".
+- ✘ Given thiếu cột MSSV, Then báo "Thiếu cột bắt buộc: MSSV".
+- ✘ Given dòng 12 có MSSV `SE2016`, dòng 20 trùng MSSV với dòng 5, Then chặn import và liệt kê đúng 2 lỗi kèm số dòng.
+- ✔ Given cuộc vote Sắp diễn ra, Nhóm 1 đã có ảnh, When import lại sheet vẫn có Nhóm 1, Then Nhóm 1 giữ ảnh.
+- ✘ Given cuộc vote Đang mở, Then không có nút import lại.
+
+### AC-29 – Sửa danh sách lớp (FR-32)
+- ✔ Given cuộc vote Đang mở, When Admin thêm thành viên SE201700 vào Nhóm 2, Then sinh viên đó vote được ngay (nếu hồ sơ khớp).
+- ✔ Given thành viên đã vote Nhóm 3, When Admin xoá thành viên đó, Then phiếu chuyển *Đã huỷ* với lý do "Không còn trong danh sách lớp", kết quả cập nhật.
+- ✔ Given thành viên Nhóm 1 đã vote Nhóm 3, When Admin chuyển người đó sang Nhóm 3, Then phiếu tự huỷ và người đó được vote lại cho nhóm khác.
+- ✘ Given cuộc vote Đã đóng, Then không sửa được danh sách.
+
+### AC-30 – Quyền vote theo danh sách (FR-33)
+- ✔ Given hồ sơ "Nguyễn Văn A" / SE201697 và danh sách có "nguyễn  văn a" / SE201697, Then được vote (khác hoa thường và khoảng trắng vẫn khớp).
+- ✘ Given hồ sơ "Nguyen Van A" (không dấu) và danh sách "Nguyễn Văn A", Then không được vote.
+- ✘ Given MSSV đúng nhưng họ tên khác, Then không được vote và thấy thông báo hướng dẫn kiểm tra hồ sơ.
+- ✘ Given MSSV không có trong danh sách, When gọi API vote trực tiếp, Then server từ chối và ghi log.
+
+### AC-31 – Không vote nhóm mình (FR-34)
+- ✔ Given user thuộc Nhóm 2, Then Nhóm 2 hiện nhãn "Nhóm của bạn" và không chọn được.
+- ✘ Given user thuộc Nhóm 2, When gọi API vote cho Nhóm 2, Then bị từ chối "Bạn không thể bình chọn cho nhóm của mình".
+- ✘ Given user vote Nhóm 4, When đổi phiếu sang Nhóm 2 (nhóm mình), Then bị từ chối.
+
 ### AC-25 – Log (FR-25)
 - ✔ Mỗi hành động trong BR-17 tạo đúng 1 dòng log có đủ thời gian, người thực hiện, IP, loại, chi tiết.
 - ✘ Không có chức năng sửa / xoá log trên giao diện.
@@ -438,6 +493,13 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 | E18 | Nhiều sinh viên dùng chung một máy (phòng lab) | Chỉ người đầu tiên vote được trong mỗi cuộc vote; người sau bị chặn bởi BR-23 | ❓ (Q5) |
 | E19 | Không lấy được mã thiết bị (trình duyệt chặn script, extension chống tracking) | Cần quyết định: từ chối phiếu hay cho qua và gắn cờ | ❓ (Q6) |
 | E20 | Cùng thiết bị nhưng mã thiết bị thay đổi (cập nhật hoặc đổi trình duyệt) | Fingerprint không tuyệt đối; hệ thống coi là thiết bị mới. Các lớp tài khoản / MSSV / IP vẫn áp dụng | ✅ |
+| E21 | User có tài khoản nhưng không có trong danh sách của cuộc vote | Thấy kết quả, không thấy form vote; thông báo theo BR-25 | ✅ |
+| E22 | User gõ họ tên khác danh sách (thiếu dấu, sai chính tả) | Không được vote; user tự sửa họ tên trong hồ sơ cho khớp, hoặc Admin sửa danh sách | ✅ |
+| E23 | Admin sửa MSSV của thành viên khi cuộc vote Đang mở, trong khi MSSV trong hồ sơ của user đang bị khoá (BR-05) | User không còn khớp danh sách; cần quyết định xử lý phiếu đã có | ❓ (Q8) |
+| E24 | Sheet bị sửa sau khi import | Hệ thống không tự cập nhật; Admin import lại (khi Sắp diễn ra) hoặc sửa thủ công | ✅ |
+| E25 | Hai người cùng họ tên trong danh sách | Phân biệt bằng MSSV; điều kiện vote cần khớp cả hai | ✅ |
+| E26 | Một nhóm chỉ có 1 thành viên hoặc nhóm không có ai trong hệ thống | Vẫn là nhóm hợp lệ để người khác vote | ✅ |
+| E27 | Sheet có nhiều tab | Dùng tab có trong link (tham số `gid`); không có `gid` thì dùng tab đầu tiên | ✅ |
 
 ---
 
@@ -452,16 +514,20 @@ Website cho sinh viên bình chọn nhóm trong các cuộc vote do Admin tạo.
 | Q3 | Google và email cùng địa chỉ có gộp thành 1 tài khoản không? (E12) | Chủ sản phẩm / Dev |
 | Q5 | Dùng chung máy phòng lab bị BR-23 chặn: chấp nhận, hay Admin được "mở khoá thiết bị" cho từng trường hợp? (E18) | Chủ sản phẩm |
 | Q6 | Không lấy được mã thiết bị thì từ chối phiếu hay cho qua và gắn cờ? (E19) | Chủ sản phẩm / Team security |
+| Q8 | Admin đổi MSSV của thành viên đã vote khi cuộc vote Đang mở thì phiếu cũ giữ hay huỷ? (E23) | Chủ sản phẩm |
 
 ### 7.2 Đề xuất đã được duyệt (30/11/2026)
 
 Toàn bộ đề xuất của analyst đã được chủ sản phẩm duyệt và chuyển sang ✅ Confirmed: BR-08, BR-16, BR-18, BR-19 (giới hạn file), BR-20, BR-21, BR-22, độ trễ real-time ≤ 3 giây (FR-12), log chỉ đọc (BR-17), khoá sửa MSSV cả khi phiếu đã huỷ (BR-05), và các hành vi E1–E10, E13, E15, E17 trong mục 6.
+
+**Đề xuất v1.3 đã được duyệt (30/11/2026):** cách so khớp họ tên (BR-25), quy tắc kiểm tra file import (BR-27), tự huỷ phiếu khi sửa danh sách lúc Đang mở (BR-28), chọn tab theo `gid` (E27), tỉ lệ tham gia (FR-35).
 
 ### 7.3 Giả định (🔶)
 
 - A1: Số người dùng ở quy mô một lớp / khoá (vài trăm người), nằm trong giới hạn gói miễn phí của Supabase và Vercel.
 - A2: IP được lấy ở server (header do Vercel cung cấp), không tin IP do trình duyệt tự gửi.
 - A3: Giao diện chỉ dùng tiếng Việt.
+- A4: Google Sheet được chia sẻ "Bất kỳ ai có đường liên kết đều có thể xem"; server đọc qua link xuất CSV của Google, không cần API key hay đăng nhập Google của Admin.
 
 ### 7.4 Rủi ro
 
@@ -492,6 +558,8 @@ Toàn bộ đề xuất của analyst đã được chủ sản phẩm duyệt v
 | G3, G4 | F9 Huỷ phiếu & vote lại | BR-12, BR-13 | FR-22, FR-23 | AC-22, AC-23 |
 | G3 | F10 Chính sách IP | BR-14 | FR-24 | AC-24 |
 | G3 | F4 Khoá theo thiết bị | BR-23 | FR-30 | AC-27 |
+| G4, G5 | F13 Import & quản lý danh sách lớp | BR-24, BR-27, BR-28 | FR-31, FR-32, FR-35 | AC-28, AC-29 |
+| G5 | F4 Quyền vote theo danh sách, không vote nhóm mình | BR-25, BR-26 | FR-33, FR-34 | AC-30, AC-31 |
 | G3, G4 | F11 Log hành vi | BR-17 | FR-25 | AC-25 |
 | G4 | F12 Quản lý người dùng | BR-16 | FR-26 | AC-26 |
 
@@ -509,4 +577,5 @@ Ngày 30/11/2026 chủ sản phẩm đã chốt các điểm lệch giữa `secu
 | Phiếu gian lận | Admin **xoá** phiếu | Theo requirement: **huỷ** có lý do, không xoá; có mở quyền vote lại (BR-12, BR-13) | Thêm cột trạng thái, lý do huỷ; API huỷ / mở quyền thay cho xoá |
 | Đổi phiếu | Không nhắc tới | Được đổi khi cuộc vote còn mở (BR-07) | API đổi phiếu; ghi log nhóm cũ → mới |
 | MSSV | Chỉ chấp nhận danh sách tiền tố (SE, HE, QE…) | Theo requirement: `^[A-Z]{2}\d{6}$` (BR-03) | Sửa Zod schema |
+| Danh sách lớp | Không có | Theo requirement v1.3: import Google Sheet theo cuộc vote; chỉ thành viên được vote; không vote nhóm mình (BR-24 → BR-28) | Thêm bảng `poll_members` (poll_id, group_id, mssv, full_name); API vote kiểm tra BR-25, BR-26; RLS cho bảng mới |
 | Cổng vote | Một nút bật/tắt chung trong bảng `settings` | Theo requirement: giờ mở/đóng riêng từng cuộc vote, Admin đóng sớm (BR-10) | Thêm bảng `polls`; `settings` chỉ còn cấu hình chống gian lận |

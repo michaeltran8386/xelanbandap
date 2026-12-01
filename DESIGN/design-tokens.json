@@ -1,0 +1,37 @@
+{
+  "color": {
+    "ink": "#002941",
+    "sky": "#B6DFED",
+    "coral": "#FD6E6E",
+    "canvas": "#F4F8FA",
+    "surface": "#FFFFFF",
+    "mutedInk": "#5B8797",
+    "bodyInk": "#334E5C",
+    "dangerSurface": "#FFF4F3",
+    "quietSurface": "#EEF5F7"
+  },
+  "font": {
+    "familyUi": "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
+    "weightRegular": 400,
+    "weightMedium": 500,
+    "weightSemibold": 600,
+    "weightBold": 700
+  },
+  "radius": {
+    "control": "8px",
+    "card": "12px",
+    "hero": "16px"
+  },
+  "spacing": {
+    "pageMobile": "16px",
+    "pageDesktop": "24px",
+    "section": "20px",
+    "card": "16px",
+    "controlGap": "12px"
+  },
+  "motion": {
+    "easeStandard": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    "durationFast": "150ms",
+    "durationStandard": "220ms"
+  }
+}

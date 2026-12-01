@@ -62,7 +62,7 @@ export function RoleSwitcher({
     <div
       role="group"
       aria-label="Chuyển đổi vai trò người dùng"
-      className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200"
+      className="role-switcher"
     >
       {personas.map((persona) => {
         const isActive =
@@ -74,15 +74,12 @@ export function RoleSwitcher({
             onClick={() => onChange(persona)}
             aria-pressed={isActive}
             data-testid={`role-switch-${persona.role.toLowerCase()}`}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3 sm:text-sm ${
-              isActive
-                ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-indigo-200'
-                : 'text-slate-600 hover:bg-white/60 hover:text-slate-900'
-            }`}
+            className="role-option"
+            title={persona.label}
           >
             {getPersonaIcon(persona.role)}
-            <span className="hidden md:inline">{persona.label}</span>
-            <span className="md:hidden">{persona.shortLabel}</span>
+            <span className="role-label-full">{persona.label}</span>
+            <span className="role-label-short">{persona.shortLabel}</span>
           </button>
         );
       })}

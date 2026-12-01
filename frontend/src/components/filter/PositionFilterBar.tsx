@@ -1,9 +1,5 @@
-import type {
-  MajorCode,
-  PositionFilterState,
-  WorkMode,
-} from '@shared/contracts/ojt-contract';
-import { Filter, RotateCcw, Search } from 'lucide-react';
+import type { MajorCode, PositionFilterState, WorkMode } from '@shared/contracts/ojt-contract';
+import { RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 
 export interface PositionFilterBarProps {
   filters: PositionFilterState;
@@ -12,174 +8,55 @@ export interface PositionFilterBarProps {
   totalResults?: number;
 }
 
-const MAJOR_OPTIONS: Array<{ value: '' | MajorCode; label: string }> = [
-  { value: '', label: 'Tất cả ngành' },
-  { value: 'KTPM', label: 'KTPM — Kỹ thuật phần mềm' },
-  { value: 'ATTT', label: 'ATTT — An toàn thông tin' },
-  { value: 'AI', label: 'AI — Trí tuệ nhân tạo' },
-];
-
-const WORK_MODE_OPTIONS: Array<{ value: '' | WorkMode; label: string }> = [
-  { value: '', label: 'Mọi hình thức' },
-  { value: 'ONSITE', label: 'ONSITE (Tại văn phòng)' },
-  { value: 'HYBRID', label: 'HYBRID (Linh hoạt)' },
-  { value: 'REMOTE', label: 'REMOTE (Từ xa)' },
-];
-
-const DAYS_LEFT_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: '', label: 'Mọi hạn nộp' },
-  { value: '3', label: 'Còn ít nhất 3 ngày' },
-  { value: '7', label: 'Còn ít nhất 7 ngày' },
-  { value: '14', label: 'Còn ít nhất 14 ngày' },
-];
-
-export function PositionFilterBar({
-  filters,
-  onFilterChange,
-  defaultStudentMajor,
-  totalResults,
-}: PositionFilterBarProps) {
-  const updateField = <K extends keyof PositionFilterState>(
-    key: K,
-    value: PositionFilterState[K],
-  ) => {
-    onFilterChange({
-      ...filters,
-      [key]: value,
-    });
-  };
-
-  const handleReset = () => {
-    onFilterChange({
-      periodId: filters.periodId,
-      major: defaultStudentMajor,
-      workMode: undefined,
-      minDaysLeft: undefined,
-      keyword: undefined,
-      status: filters.status,
-    });
+export function PositionFilterBar({ filters, onFilterChange, defaultStudentMajor, totalResults }: PositionFilterBarProps) {
+  const updateField = <K extends keyof PositionFilterState>(key: K, value: PositionFilterState[K]) => {
+    onFilterChange({ ...filters, [key]: value });
   };
 
   return (
-    <section
-      aria-label="Bộ lọc vị trí tuyển dụng"
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-    >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <Filter className="h-4 w-4 text-indigo-600" aria-hidden="true" />
-          <span>Lọc vị trí OJT</span>
-          {totalResults !== undefined && (
-            <span
-              data-testid="position-filter-count"
-              className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700"
-            >
-              {totalResults} vị trí
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-500">Sắp xếp: Hạn nộp sớm nhất</span>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Đặt lại
-          </button>
-        </div>
+    <section aria-label="Bộ lọc vị trí tuyển dụng" className="position-filters">
+      <div className="filter-heading">
+        <h2><SlidersHorizontal size={17} aria-hidden="true" /> Lọc vị trí OJT</h2>
+        {totalResults !== undefined && <span data-testid="position-filter-count" className="result-count" role="status">{totalResults} vị trí</span>}
+        <button type="button" className="filter-reset" onClick={() => onFilterChange({
+          periodId: filters.periodId, major: defaultStudentMajor, status: filters.status,
+        })}><RotateCcw size={14} aria-hidden="true" /> Đặt lại</button>
       </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-600">Từ khóa</span>
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={filters.keyword ?? ''}
-              onChange={(e) =>
-                updateField('keyword', e.target.value.length > 0 ? e.target.value : undefined)
-              }
-              placeholder="Tên vị trí, công ty, địa điểm..."
-              aria-label="Tìm kiếm vị trí theo từ khóa"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
-            />
+      <div className="filter-fields">
+        <label className="filter-search">
+          <span>Từ khóa</span>
+          <div className="search-control">
+            <Search size={17} aria-hidden="true" />
+            <input type="search" value={filters.keyword ?? ''} onChange={(e) => updateField('keyword', e.target.value || undefined)}
+              placeholder="Tên vị trí, công ty, địa điểm…" aria-label="Tìm kiếm vị trí theo từ khóa" />
           </div>
         </label>
-
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-600">Ngành học</span>
-          <select
-            value={filters.major ?? ''}
-            onChange={(e) =>
-              updateField(
-                'major',
-                e.target.value ? (e.target.value as MajorCode) : undefined,
-              )
-            }
-            aria-label="Lọc theo ngành học"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
-          >
-            {MAJOR_OPTIONS.map((opt) => (
-              <option key={opt.value || 'ALL'} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
+        <label><span>Ngành học</span>
+          <select aria-label="Lọc theo ngành học" value={filters.major ?? ''} onChange={(e) => updateField('major', (e.target.value || undefined) as MajorCode | undefined)}>
+            <option value="">Tất cả ngành</option>
+            <option value="KTPM">KTPM — Kỹ thuật phần mềm</option>
+            <option value="ATTT">ATTT — An toàn thông tin</option>
+            <option value="AI">AI — Trí tuệ nhân tạo</option>
           </select>
         </label>
-
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-600">
-            Hình thức làm việc
-          </span>
-          <select
-            value={filters.workMode ?? ''}
-            onChange={(e) =>
-              updateField(
-                'workMode',
-                e.target.value ? (e.target.value as WorkMode) : undefined,
-              )
-            }
-            aria-label="Lọc theo hình thức làm việc"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
-          >
-            {WORK_MODE_OPTIONS.map((opt) => (
-              <option key={opt.value || 'ALL'} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
+        <label><span>Hình thức làm việc</span>
+          <select aria-label="Lọc theo hình thức làm việc" value={filters.workMode ?? ''} onChange={(e) => updateField('workMode', (e.target.value || undefined) as WorkMode | undefined)}>
+            <option value="">Mọi hình thức</option>
+            <option value="ONSITE">Tại văn phòng</option>
+            <option value="HYBRID">Linh hoạt (Hybrid)</option>
+            <option value="REMOTE">Từ xa (Remote)</option>
           </select>
         </label>
-
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-600">
-            Số ngày còn lại tối thiểu
-          </span>
-          <select
-            value={filters.minDaysLeft !== undefined ? String(filters.minDaysLeft) : ''}
-            onChange={(e) =>
-              updateField(
-                'minDaysLeft',
-                e.target.value ? Number(e.target.value) : undefined,
-              )
-            }
-            aria-label="Lọc theo số ngày còn lại tối thiểu"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
-          >
-            {DAYS_LEFT_OPTIONS.map((opt) => (
-              <option key={opt.value || 'ALL'} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
+        <label><span>Thời gian còn lại</span>
+          <select aria-label="Lọc theo số ngày còn lại tối thiểu" value={filters.minDaysLeft ?? ''} onChange={(e) => updateField('minDaysLeft', e.target.value ? Number(e.target.value) : undefined)}>
+            <option value="">Mọi hạn nộp</option>
+            <option value="3">Ít nhất 3 ngày</option>
+            <option value="7">Ít nhất 7 ngày</option>
+            <option value="14">Ít nhất 14 ngày</option>
           </select>
         </label>
       </div>
+      <p className="filter-sort">Sắp xếp theo hạn nộp sớm nhất</p>
     </section>
   );
 }

@@ -9,7 +9,7 @@ import type {
   UserRole,
 } from '@shared/contracts/ojt-contract';
 import { INITIAL_OJT_SEED } from '@shared/seed/ojt-seed-data';
-import { Bell, Briefcase, Check, Clock3, X } from 'lucide-react';
+import { Bell, Briefcase, CalendarDays, Check, ChevronRight, Clock3, FileText, MapPin, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ojtApiClient, type AuthContext } from '../api/ojt-client';
 import { PositionFilterBar } from '../components/filter/PositionFilterBar';
@@ -41,7 +41,10 @@ interface RoleTabMeta {
 }
 
 const ROLE_TABS: Record<UserRole, RoleTabMeta[]> = {
-  STUDENT: [{ id: 'sv-main', label: 'Tìm vị trí & Đơn của tôi' }],
+  STUDENT: [
+    { id: 'sv-home', label: 'Đơn & Lịch của tôi' },
+    { id: 'sv-find', label: 'Tìm vị trí' },
+  ],
   COMPANY: [{ id: 'dv-main', label: 'Quản lý tin & Ứng viên' }],
   ADMIN: [{ id: 'admin-main', label: 'Duyệt tin & Phân bổ SV' }],
 };
@@ -55,6 +58,48 @@ function formatServerClock(iso: string): string {
     year: 'numeric',
     timeZone: 'Asia/Ho_Chi_Minh',
   }).format(new Date(iso));
+}
+
+function useAnimatedPresence(isOpen: boolean, exitMs: number) {
+  const [shouldRender, setShouldRender] = useState<boolean>(isOpen);
+  const [state, setState] = useState<'open' | 'closed'>(isOpen ? 'open' : 'closed');
+
+  useEffect(() => {
+    if (isOpen) {
+      setShouldRender(true);
+      const raf = window.requestAnimationFrame(() => {
+        setState('open');
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+
+    setState('closed');
+    const timer = window.setTimeout(() => {
+      setShouldRender(false);
+    }, exitMs);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, exitMs]);
+
+  return { shouldRender, state };
+}
+
+function StudentPositionGrid({ positions, onSelect }: { positions: PositionItem[]; onSelect: (position: PositionItem) => void }) {
+  if (positions.length === 0) {
+    return <div className="position-empty" role="status"><Briefcase size={24} aria-hidden="true" /><h3>Chưa có vị trí phù hợp</h3><p>Thử từ khóa khác hoặc đặt lại bộ lọc để xem thêm vị trí.</p></div>;
+  }
+  return <section aria-label="Danh sách vị trí OJT" className="grid grid-cols-1 gap-4 md:grid-cols-2">{positions.map((pos) => <button key={pos.id} type="button" onClick={() => onSelect(pos)} className="ojt-position-card group text-left rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold text-[#5b8797]">{pos.companyName}</p><h3 className="mt-1 font-bold text-[#002941]">{pos.title}</h3></div><ChevronRight className="h-5 w-5 text-slate-300 transition-transform duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-[#002941]" /></div><p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-600">{pos.description}</p><div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{pos.location}</span><span>· {pos.workMode}</span><span>· {pos.activePlacementsCount}/{pos.quota} chỗ</span></div></button>)}</section>;
+}
+
+function PositionDetailModal({ position, state, onClose }: { position: PositionItem; state: 'open' | 'closed'; onClose: () => void }) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  return <div role="presentation" data-state={state} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} className="ojt-modal-backdrop fixed inset-0 z-50 flex items-end justify-center bg-[#002941]/40 p-0 sm:items-center sm:p-4"><div role="dialog" aria-modal="true" aria-labelledby="position-modal-title" data-state={state} className="ojt-modal-sheet max-h-[90vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:max-w-xl sm:rounded-2xl"><div className="flex items-start justify-between gap-4"><div><p className="text-sm font-bold text-[#5b8797]">{position.companyName}</p><h2 id="position-modal-title" className="mt-1 text-xl font-bold text-[#002941]">{position.title}</h2></div><button type="button" onClick={onClose} aria-label="Đóng chi tiết vị trí" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button></div><div className="mt-5 space-y-4 text-sm text-slate-700"><p>{position.description}</p><div><h3 className="font-bold text-[#002941]">Yêu cầu</h3><p className="mt-1 leading-6">{position.requirements}</p></div><div><h3 className="font-bold text-[#002941]">Quyền lợi</h3><p className="mt-1 leading-6">{position.benefits}</p></div><div className="flex flex-wrap gap-2"><span className="rounded-full bg-[#eef5f7] px-3 py-1">{position.location}</span><span className="rounded-full bg-[#eef5f7] px-3 py-1">{position.activePlacementsCount}/{position.quota} chỉ tiêu</span></div></div><div className="mt-6 grid grid-cols-2 gap-3"><button type="button" className="rounded-xl border border-[#002941] px-4 py-3 text-sm font-bold text-[#002941]">Chọn NV2</button><button type="button" className="rounded-xl bg-[#002941] px-4 py-3 text-sm font-bold text-white">Chọn NV1</button></div></div></div>;
 }
 
 export function AppShell({
@@ -75,7 +120,50 @@ export function AppShell({
   );
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isNotificationOpen, setIsNotificationOpen] = useState<boolean>(false);
+  const [selectedPosition, setSelectedPosition] = useState<PositionItem | null>(null);
+  const [cachedModalPosition, setCachedModalPosition] = useState<PositionItem | null>(null);
+
+  useEffect(() => {
+    if (selectedPosition) {
+      setCachedModalPosition(selectedPosition);
+    }
+  }, [selectedPosition]);
+
+  const notifPresence = useAnimatedPresence(isNotificationOpen, 180);
+  const modalPresence = useAnimatedPresence(Boolean(selectedPosition), 200);
   const [activeTab, setActiveTab] = useState<string>(ROLE_TABS.STUDENT[0].id);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null); // mock network state for retry UX
+  const isStudent = auth.role === 'STUDENT';
+
+  const positionById = useMemo(
+    () => new Map(positions.map((position) => [position.id, position])),
+    [positions],
+  );
+  const studentApplications = useMemo(
+    () => applications.filter((application) => application.studentId === auth.userId),
+    [applications, auth.userId],
+  );
+  const studentInterview = useMemo(
+    () => INITIAL_OJT_SEED.interviews.find((interview) => interview.studentId === auth.userId),
+    [auth.userId],
+  );
+  const studentInvitation = useMemo(
+    () => INITIAL_OJT_SEED.invitations.find((invitation) => invitation.studentId === auth.userId && invitation.status === 'PENDING'),
+    [auth.userId],
+  );
+
+  const retryLoad = async () => {
+    setLoadError(null);
+    setIsLoading(true);
+    try {
+      await loadWorkspaceData(selectedPeriodId);
+    } catch {
+      setLoadError('Không thể tải dữ liệu đợt OJT. Kiểm tra kết nối rồi thử lại.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const activePersona = useMemo(
     () =>
@@ -141,7 +229,7 @@ export function AppShell({
   );
 
   useEffect(() => {
-    void loadWorkspaceData();
+    void retryLoad();
   }, [loadWorkspaceData]);
 
   const handlePersonaChange = (persona: PersonaOption) => {
@@ -188,6 +276,8 @@ export function AppShell({
     return 'NOT_APPLIED';
   }, [applications, auth.role]);
 
+  const hasSubmitted = isStudent && studentPeriodStatus !== 'NOT_APPLIED';
+
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.isRead).length,
     [notifications],
@@ -205,167 +295,73 @@ export function AppShell({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
-                <Briefcase className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-sm font-bold leading-tight text-slate-900">
-                  OJT Placement Portal
-                </p>
-                <p className="text-xs text-slate-500">
-                  Quản lý ứng tuyển &amp; xác nhận vị trí
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 lg:hidden">
-              <span
-                title="Giờ máy chủ (UTC+7)"
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600"
-              >
-                <Clock3 className="h-3 w-3 text-indigo-600" aria-hidden="true" />
-                UTC+7
-              </span>
-            </div>
+    <div className="app-shell">
+      <a className="skip-link" href="#workspace">Đến nội dung chính</a>
+      <header className="app-header">
+        <div className="header-inner">
+          <div className="brand">
+            <span className="brand-mark"><Briefcase size={23} aria-hidden="true" /></span>
+            <div><p className="brand-name">OJT <span>Placement Portal</span></p><p className="brand-description">Quản lý ứng tuyển &amp; xác nhận vị trí</p></div>
           </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2.5 lg:justify-end">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+          <div className="header-tools">
+            <label className="period-control">
+              <CalendarDays size={16} aria-hidden="true" />
               <span className="sr-only">Chọn đợt OJT</span>
-              <select
-                aria-label="Chọn đợt OJT"
-                value={selectedPeriodId}
-                onChange={(e) => setSelectedPeriodId(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none sm:text-sm"
-              >
-                {periods.map((period) => (
-                  <option key={period.id} value={period.id}>
-                    {period.name}
-                  </option>
-                ))}
+              <select aria-label="Chọn đợt OJT" value={selectedPeriodId} onChange={(e) => setSelectedPeriodId(e.target.value)}>
+                {periods.map((period) => <option key={period.id} value={period.id}>{period.name}</option>)}
               </select>
             </label>
-
-            <RoleSwitcher value={auth} onChange={handlePersonaChange} />
-
-            <span
-              data-testid="server-clock-badge"
-              className="hidden items-center gap-1.5 rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 lg:inline-flex"
-            >
-              <Clock3 className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
-              <span>{formatServerClock(serverTime)} (UTC+7)</span>
+            <span data-testid="server-clock-badge" className="server-clock" title="Giờ máy chủ (UTC+7)">
+              <Clock3 size={15} aria-hidden="true" />
+              <span>{formatServerClock(serverTime)}<small>Giờ máy chủ · UTC+7</small></span>
             </span>
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsNotificationOpen((prev) => !prev)}
-                aria-label="Mở trung tâm thông báo"
-                aria-expanded={isNotificationOpen}
-                data-testid="notification-bell-button"
-                className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50"
-              >
-                <Bell className="h-4 w-4" aria-hidden="true" />
-                {unreadCount > 0 && (
-                  <span
-                    data-testid="notification-unread-badge"
-                    className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white"
-                  >
-                    {unreadCount}
-                  </span>
-                )}
+            <div className="notification-anchor">
+              <button type="button" onClick={() => setIsNotificationOpen((prev) => !prev)}
+                aria-label={`Mở trung tâm thông báo${unreadCount ? `, ${unreadCount} chưa đọc` : ''}`}
+                aria-expanded={isNotificationOpen} aria-controls="notification-panel"
+                data-testid="notification-bell-button" className="notification-button">
+                <Bell size={19} aria-hidden="true" />
+                {unreadCount > 0 && <span data-testid="notification-unread-badge" className="notification-count">{unreadCount}</span>}
               </button>
-
-              {isNotificationOpen && (
-                <div
-                  role="dialog"
-                  aria-label="Thông báo sự kiện"
-                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl sm:w-96"
-                >
-                  <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
-                    <span className="text-sm font-semibold text-slate-900">
-                      Thông báo ({unreadCount} chưa đọc)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setIsNotificationOpen(false)}
-                      aria-label="Đóng thông báo"
-                      className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
+              {notifPresence.shouldRender && (
+                <section id="notification-panel" role="dialog" aria-label="Thông báo sự kiện" data-state={notifPresence.state} className="notification-panel"
+                  onKeyDown={(event) => { if (event.key === 'Escape') setIsNotificationOpen(false); }}>
+                  <div className="notification-heading"><h2>Thông báo <span>({unreadCount} chưa đọc)</span></h2>
+                    <button type="button" onClick={() => setIsNotificationOpen(false)} aria-label="Đóng thông báo" className="icon-button"><X size={18} aria-hidden="true" /></button>
                   </div>
-
-                  {notifications.length === 0 ? (
-                    <p className="py-6 text-center text-xs text-slate-500">
-                      Chưa có thông báo nào cho tài khoản này.
-                    </p>
-                  ) : (
-                    <ul className="max-h-80 space-y-2 overflow-y-auto pr-1">
-                      {notifications.map((notif) => (
-                        <li
-                          key={notif.id}
-                          className={`rounded-xl border p-2.5 text-xs transition ${
-                            notif.isRead
-                              ? 'border-slate-100 bg-slate-50 text-slate-600'
-                              : 'border-indigo-100 bg-indigo-50/70 text-slate-900'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="font-semibold">{notif.title}</p>
-                            {!notif.isRead && (
-                              <button
-                                type="button"
-                                onClick={() => void handleMarkNotificationRead(notif.id)}
-                                title="Đánh dấu đã đọc"
-                                className="shrink-0 rounded-md bg-white px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50"
-                              >
-                                <Check className="inline h-3 w-3" aria-hidden="true" />
-                              </button>
-                            )}
-                          </div>
-                          <p className="mt-1 leading-relaxed">{notif.message}</p>
-                        </li>
-                      ))}
-                    </ul>
+                  {notifications.length === 0 ? <p className="notification-empty">Chưa có thông báo nào cho tài khoản này.</p> : (
+                    <ul className="notification-list">{notifications.map((notif) => (
+                      <li key={notif.id} className={notif.isRead ? 'notification-read' : 'notification-unread'}>
+                        <div><p className="notification-title">{notif.title}</p>
+                          {!notif.isRead && <button type="button" onClick={() => void handleMarkNotificationRead(notif.id)} aria-label="Đánh dấu đã đọc" className="icon-button"><Check size={16} aria-hidden="true" /></button>}
+                        </div><p>{notif.message}</p>
+                      </li>
+                    ))}</ul>
                   )}
-                </div>
+                </section>
               )}
             </div>
           </div>
         </div>
-
-        <nav
-          aria-label="Điều hướng chính"
-          className="mx-auto flex max-w-7xl items-center gap-2 border-t border-slate-100 px-4 py-2 sm:px-6"
-        >
-          {visibleTabs.map((tab) => {
-            const isSelected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                data-testid={`nav-tab-${tab.id}`}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm ${
-                  isSelected
-                    ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
+        <div className="workspace-bar">
+          <nav aria-label="Điều hướng chính" className="workspace-nav">
+            {visibleTabs.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
+              aria-current={activeTab === tab.id ? 'page' : undefined} data-testid={`nav-tab-${tab.id}`}>
+              {tab.id === 'sv-find' ? <Briefcase size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />}{tab.label}
+            </button>)}
+          </nav>
+          <RoleSwitcher value={auth} onChange={handlePersonaChange} />
+        </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
+      <main id="workspace" tabIndex={-1} className="workspace">
+        {loadError && (
+          <div role="alert" className="flex items-center justify-between gap-4 rounded-xl border border-[#fd6e6e]/40 bg-[#fff4f3] px-4 py-3 text-sm text-[#7c2828]">
+            <span>{loadError}</span>
+            <button type="button" onClick={() => void retryLoad()} className="shrink-0 rounded-lg bg-[#002941] px-3 py-2 text-xs font-bold text-white">Thử lại</button>
+          </div>
+        )}
+
         <HeroOverviewBanner
           role={auth.role}
           period={activePeriod}
@@ -376,57 +372,37 @@ export function AppShell({
           positions={positions}
         />
 
-        <PositionFilterBar
-          filters={filters}
-          onFilterChange={setFilters}
-          defaultStudentMajor={activePersona.major}
-          totalResults={positions.length}
-        />
-
-        {renderPositionGrid ? (
-          renderPositionGrid(slotContext)
+        {isLoading ? (
+          <div aria-busy="true" aria-label="Đang tải dữ liệu" className="space-y-4">
+            <div className="h-28 animate-pulse rounded-2xl bg-[#dcebf0]" />
+            <div className="grid gap-3 md:grid-cols-2"><div className="h-32 animate-pulse rounded-xl bg-[#dcebf0]" /><div className="h-32 animate-pulse rounded-xl bg-[#dcebf0]" /></div>
+          </div>
+        ) : isStudent ? (
+          <>
+            {activeTab === 'sv-home' && hasSubmitted && (
+              <section aria-labelledby="student-actions-title" className="student-workspace space-y-4">
+                <div className="flex items-end justify-between gap-4"><div><h2 id="student-actions-title" className="text-xl font-bold tracking-tight text-[#002941]">Việc cần bạn xử lý</h2><p className="mt-1 text-sm text-slate-600">Kiểm tra trước khi hết hạn để không bỏ lỡ cơ hội.</p></div><span className="rounded-full bg-[#b6dfed] px-3 py-1 text-xs font-bold text-[#002941]">{(studentInterview?.status === 'PROPOSED' ? 1 : 0) + (studentInvitation ? 1 : 0)} việc cần xem</span></div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {studentInterview?.status === 'PROPOSED' && <article className="rounded-xl border border-[#fd6e6e]/40 bg-white p-4 shadow-sm"><div className="flex items-start gap-3"><div className="rounded-lg bg-[#fff0ef] p-2 text-[#c54c4c]"><CalendarDays className="h-5 w-5" /></div><div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-wide text-[#c54c4c]">Cần xác nhận trước T-24h</p><h3 className="mt-1 font-bold text-[#002941]">Lịch phỏng vấn Frontend React/TypeScript</h3><p className="mt-1 text-sm text-slate-600">04/12/2026 · 14:00–14:45 · Google Meet</p><button type="button" className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#002941]">Xem và xác nhận <ChevronRight className="h-4 w-4" /></button></div></div></article>}
+                  {studentInvitation && <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start gap-3"><div className="rounded-lg bg-[#b6dfed] p-2 text-[#002941]"><Briefcase className="h-5 w-5" /></div><div><p className="text-xs font-bold uppercase tracking-wide text-[#002941]">Lời mời đang chờ phản hồi</p><h3 className="mt-1 font-bold text-[#002941]">{positionById.get(studentInvitation.positionId)?.title ?? 'Vị trí OJT'}</h3><p className="mt-1 text-sm text-slate-600">Hạn phản hồi: 05/12/2026</p><button type="button" className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#002941]">Xem lời mời <ChevronRight className="h-4 w-4" /></button></div></div></article>}
+                </div>
+                {renderApplicationCards ? renderApplicationCards(slotContext) : (<div className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center justify-between"><div><h3 className="font-bold text-[#002941]">Đơn & Lịch của tôi</h3><p className="mt-1 text-sm text-slate-600">{studentApplications.length} nguyện vọng đã gửi trong đợt này.</p></div><FileText className="h-5 w-5 text-[#5b8797]" /></div><div className="mt-4 divide-y divide-slate-100">{studentApplications.map((application) => <div key={application.id} className="flex items-center justify-between gap-3 py-3"><div><p className="text-sm font-semibold text-[#002941]">{application.priority} · {positionById.get(application.positionId)?.title ?? 'Vị trí OJT'}</p><p className="mt-1 text-xs text-slate-500">{positionById.get(application.positionId)?.companyName} · {application.status === 'WAITING' ? 'Đang chờ kích hoạt' : 'Đã tiếp nhận'}</p></div><span className="rounded-full bg-[#eef5f7] px-2.5 py-1 text-xs font-semibold text-[#315b6b]">{application.status}</span></div>)}</div></div>)}
+              </section>
+            )}
+            {(activeTab === 'sv-find' || !hasSubmitted) && <section aria-labelledby="find-title" className="discovery-workspace space-y-4"><div><h2 id="find-title" className="text-xl font-bold tracking-tight text-[#002941]">Tìm vị trí phù hợp</h2><p className="mt-1 text-sm text-slate-600">Chọn NV1 bắt buộc và NV2 tùy chọn. Bạn chỉ có thể nộp một lần trong đợt.</p></div><PositionFilterBar filters={filters} onFilterChange={setFilters} defaultStudentMajor={activePersona.major} totalResults={positions.length} />{renderPositionGrid ? renderPositionGrid(slotContext) : <StudentPositionGrid positions={positions} onSelect={setSelectedPosition} />}</section>}
+          </>
         ) : (
-          <section
-            aria-label="Danh sách vị trí OJT"
-            className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
-          >
-            {positions.map((pos) => (
-              <article
-                key={pos.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-semibold text-indigo-600">
-                      {pos.companyName}
-                    </span>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                      {pos.status}
-                    </span>
-                  </div>
-                  <h2 className="mt-1 text-base font-bold text-slate-900">
-                    {pos.title}
-                  </h2>
-                  <p className="mt-1.5 line-clamp-2 text-xs text-slate-600">
-                    {pos.description}
-                  </p>
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                  <span>
-                    {(pos.majors ?? []).join(', ')} · {pos.workMode ?? 'ONSITE'}
-                  </span>
-                  <span>
-                    Chỉ tiêu: {pos.activePlacementsCount}/{pos.quota ?? 0}
-                  </span>
-                </div>
-              </article>
-            ))}
-          </section>
+          <><PositionFilterBar filters={filters} onFilterChange={setFilters} defaultStudentMajor={activePersona.major} totalResults={positions.length} />{renderPositionGrid ? renderPositionGrid(slotContext) : <StudentPositionGrid positions={positions} onSelect={setSelectedPosition} />}{renderApplicationCards && renderApplicationCards(slotContext)}</>
         )}
 
-        {renderApplicationCards && renderApplicationCards(slotContext)}
         {renderDetailModal && renderDetailModal(slotContext)}
+        {modalPresence.shouldRender && cachedModalPosition && (
+          <PositionDetailModal
+            position={cachedModalPosition}
+            state={modalPresence.state}
+            onClose={() => setSelectedPosition(null)}
+          />
+        )}
       </main>
     </div>
   );

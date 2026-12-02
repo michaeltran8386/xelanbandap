@@ -6,11 +6,38 @@ import type {
 } from '@shared/contracts/ojt-contract';
 import { useState } from 'react';
 import { ojtApiClient } from '../api/ojt-client';
+import { AdminWorkspace } from '../components/admin/AdminWorkspace';
+import type { AdminTabId } from '../components/admin/admin-helpers';
 import { ApplicationStatusCards } from '../components/cards/ApplicationStatusCards';
 import { PositionCardGrid } from '../components/cards/PositionCardGrid';
+import { CompanyWorkspace, type CompanyTabId } from '../components/company/CompanyWorkspace';
 import { PositionDetailModal } from '../components/modal/PositionDetailModal';
 import { WorkflowActionModal, type WorkflowAction } from '../components/modal/WorkflowActionModal';
+import { StudentWorkspace, type StudentTabId } from '../components/student/StudentWorkspace';
 import { AppShell, type AppShellSlotContext } from './AppShell';
+
+const ADMIN_TAB_SET = new Set<AdminTabId>([
+  'admin-overview',
+  'admin-students',
+  'admin-applications',
+  'admin-companies',
+  'admin-allocation',
+]);
+
+const STUDENT_TAB_SET = new Set<StudentTabId>(['sv-home', 'sv-find', 'sv-profile']);
+const COMPANY_TAB_SET = new Set<CompanyTabId>(['dv-positions', 'dv-candidates', 'dv-interviews']);
+
+function toAdminTabId(tab: string): AdminTabId {
+  return ADMIN_TAB_SET.has(tab as AdminTabId) ? (tab as AdminTabId) : 'admin-overview';
+}
+
+function toStudentTabId(tab: string): StudentTabId {
+  return STUDENT_TAB_SET.has(tab as StudentTabId) ? (tab as StudentTabId) : 'sv-home';
+}
+
+function toCompanyTabId(tab: string): CompanyTabId {
+  return COMPANY_TAB_SET.has(tab as CompanyTabId) ? (tab as CompanyTabId) : 'dv-positions';
+}
 
 interface PreferenceSelection {
   studentId: string;
@@ -43,9 +70,22 @@ export function OjtWorkspace() {
   const [action, setAction] = useState<WorkflowAction | null>(null);
   const [detail, setDetail] = useState<PositionItem | null>(null);
   const [selection, setSelection] = useState<PreferenceSelection | null>(null);
+  const [companyFormNonce, setCompanyFormNonce] = useState(0);
 
   const selectionFor = (ctx: AppShellSlotContext) =>
     selection && selection.studentId === ctx.auth.userId ? selection : null;
+
+  const openSubmitModal = (ctx: AppShellSlotContext) => {
+    const current = selectionFor(ctx);
+    const student = ctx.currentStudent;
+    if (!current?.nv1 || !student) return;
+    setAction({
+      type: 'SUBMIT_APPLICATIONS',
+      nv1: current.nv1,
+      nv2: current.nv2 ?? undefined,
+      snapshot: toSnapshot(student, ctx.serverTime),
+    });
+  };
 
   const choosePreference = (ctx: AppShellSlotContext, position: PositionItem, priority: ApplicationPriority) => {
     const current = selectionFor(ctx) ?? { studentId: ctx.auth.userId, nv1: null, nv2: null };
@@ -75,15 +115,7 @@ export function OjtWorkspace() {
           <button
             type="button"
             disabled={!current.nv1 || !student}
-            onClick={() => {
-              if (!current.nv1 || !student) return;
-              setAction({
-                type: 'SUBMIT_APPLICATIONS',
-                nv1: current.nv1,
-                nv2: current.nv2 ?? undefined,
-                snapshot: toSnapshot(student, ctx.serverTime),
-              });
-            }}
+            onClick={() => openSubmitModal(ctx)}
             className="rounded-lg bg-[#002941] px-3 py-2 font-bold text-white disabled:opacity-50"
           >
             Kiểm tra &amp; nộp
@@ -118,6 +150,73 @@ export function OjtWorkspace() {
   return (
     <AppShell
       onTriggerAction={setAction}
+      onCompanyCreatePosition={() => setCompanyFormNonce((prev) => prev + 1)}
+      renderAdminWorkspace={(ctx) => (
+        <AdminWorkspace
+          activeTab={toAdminTabId(ctx.activeTab)}
+          onChangeTab={(nextTab) => ctx.setActiveTab(nextTab)}
+          activePeriod={ctx.activePeriod}
+          serverTime={ctx.serverTime}
+          positions={ctx.positions}
+          applications={ctx.applications}
+          interviews={ctx.interviews}
+          invitations={ctx.invitations}
+          placements={ctx.placements}
+          notifications={ctx.notifications}
+          adminOverview={ctx.adminOverview}
+          onMarkNotificationRead={ctx.markNotificationRead}
+          onRefresh={ctx.refreshData}
+        />
+      )}
+      renderStudentWorkspace={(ctx) => {
+        const current = selectionFor(ctx);
+        return (
+          <StudentWorkspace
+            activeTab={toStudentTabId(ctx.activeTab)}
+            onChangeTab={(nextTab) => ctx.setActiveTab(nextTab)}
+            student={ctx.currentStudent}
+            defaultStudentMajor={ctx.defaultStudentMajor}
+            activePeriod={ctx.activePeriod}
+            serverTime={ctx.serverTime}
+            hasSubmitted={ctx.hasSubmitted}
+            positions={ctx.positions}
+            filters={ctx.filters}
+            onFilterChange={ctx.setFilters}
+            applications={ctx.applications}
+            interviews={ctx.interviews}
+            invitations={ctx.invitations}
+            placements={ctx.placements}
+            notifications={ctx.notifications}
+            onMarkNotificationRead={ctx.markNotificationRead}
+            selectedNv1={current?.nv1 ?? null}
+            selectedNv2={current?.nv2 ?? null}
+            onSelectPosition={setDetail}
+            onSelectPreference={(position, priority) => choosePreference(ctx, position, priority)}
+            onClearPreferences={() => setSelection(null)}
+            onOpenSubmitModal={() => openSubmitModal(ctx)}
+            onTriggerAction={setAction}
+          />
+        );
+      }}
+      renderCompanyWorkspace={(ctx) => (
+        <CompanyWorkspace
+          activeTab={toCompanyTabId(ctx.activeTab)}
+          onChangeTab={(nextTab) => ctx.setActiveTab(nextTab)}
+          activePeriod={ctx.activePeriod}
+          serverTime={ctx.serverTime}
+          positions={ctx.positions}
+          applications={ctx.applications}
+          interviews={ctx.interviews}
+          invitations={ctx.invitations}
+          placements={ctx.placements}
+          notifications={ctx.notifications}
+          focusFormNonce={companyFormNonce}
+          onSelectPositionDetail={setDetail}
+          onMarkNotificationRead={ctx.markNotificationRead}
+          onTriggerAction={setAction}
+          onRefresh={ctx.refreshData}
+        />
+      )}
       renderPositionGrid={(ctx) => {
         const current = selectionFor(ctx);
         return (

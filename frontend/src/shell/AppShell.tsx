@@ -32,10 +32,17 @@ export interface AppShellSlotContext {
   activePeriod: OjtPeriod | null;
   serverTime: string;
   positions: PositionItem[];
+  filters: PositionFilterState;
+  setFilters: (next: PositionFilterState) => void;
+  defaultStudentMajor?: StudentProfile['major'];
   applications: AnyApplicationRecord[];
   interviews: AnyInterviewRecord[];
   invitations: InvitationItem[];
   placements: PlacementItem[];
+  notifications: NotificationItem[];
+  activeTab: string;
+  setActiveTab: (tab: string) => void;
+  markNotificationRead: (id: string) => Promise<void>;
   currentStudent: StudentProfile | null;
   hasSubmitted: boolean;
   adminOverview: AdminOverviewSummary | null;
@@ -46,6 +53,10 @@ export interface AppShellProps {
   renderPositionGrid?: (ctx: AppShellSlotContext) => ReactNode;
   renderApplicationCards?: (ctx: AppShellSlotContext) => ReactNode;
   renderDetailModal?: (ctx: AppShellSlotContext) => ReactNode;
+  renderAdminWorkspace?: (ctx: AppShellSlotContext) => ReactNode;
+  renderStudentWorkspace?: (ctx: AppShellSlotContext) => ReactNode;
+  renderCompanyWorkspace?: (ctx: AppShellSlotContext) => ReactNode;
+  onCompanyCreatePosition?: () => void;
   /** Opens a workflow action (confirm interview, accept invitation, …) from the shell's own summary cards. */
   onTriggerAction?: (trigger: StatusCardWorkflowTrigger) => void;
 }
@@ -71,10 +82,21 @@ interface RoleTabMeta {
 const ROLE_TABS: Record<UserRole, RoleTabMeta[]> = {
   STUDENT: [
     { id: 'sv-home', label: 'Đơn & Lịch của tôi' },
-    { id: 'sv-find', label: 'Tìm vị trí' },
+    { id: 'sv-find', label: 'Doanh nghiệp & Vị trí' },
+    { id: 'sv-profile', label: 'Hồ sơ & Form nộp CV' },
   ],
-  COMPANY: [{ id: 'dv-main', label: 'Quản lý tin & Ứng viên' }],
-  ADMIN: [{ id: 'admin-main', label: 'Duyệt tin & Phân bổ SV' }],
+  COMPANY: [
+    { id: 'dv-positions', label: 'Tin tuyển dụng' },
+    { id: 'dv-candidates', label: 'Hồ sơ & CV ứng viên' },
+    { id: 'dv-interviews', label: 'Phỏng vấn & Vị trí chốt' },
+  ],
+  ADMIN: [
+    { id: 'admin-overview', label: 'Tổng quan' },
+    { id: 'admin-students', label: 'Sinh viên & CV' },
+    { id: 'admin-applications', label: 'Nguyện vọng' },
+    { id: 'admin-companies', label: 'Doanh nghiệp' },
+    { id: 'admin-allocation', label: 'Phân bổ vị trí' },
+  ],
 };
 
 function formatServerClock(iso: string): string {
@@ -134,6 +156,10 @@ export function AppShell({
   renderPositionGrid,
   renderApplicationCards,
   renderDetailModal,
+  renderAdminWorkspace,
+  renderStudentWorkspace,
+  renderCompanyWorkspace,
+  onCompanyCreatePosition,
   onTriggerAction,
 }: AppShellProps) {
   const [auth, setAuth] = useState<AuthContext>(() => ojtApiClient.getAuthContext());
@@ -336,10 +362,17 @@ export function AppShell({
     activePeriod,
     serverTime,
     positions,
+    filters,
+    setFilters,
+    defaultStudentMajor: activePersona.major,
     applications,
     interviews,
     invitations,
     placements,
+    notifications,
+    activeTab,
+    setActiveTab,
+    markNotificationRead: handleMarkNotificationRead,
     currentStudent,
     hasSubmitted,
     adminOverview,
@@ -399,7 +432,11 @@ export function AppShell({
           <nav aria-label="Điều hướng chính" className="workspace-nav">
             {visibleTabs.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
               aria-current={activeTab === tab.id ? 'page' : undefined} data-testid={`nav-tab-${tab.id}`}>
-              {tab.id === 'sv-find' ? <Briefcase size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />}{tab.label}
+              {tab.id === 'sv-find' || tab.id === 'dv-positions'
+                ? <Briefcase size={16} aria-hidden="true" />
+                : tab.id === 'dv-interviews'
+                  ? <CalendarDays size={16} aria-hidden="true" />
+                  : <FileText size={16} aria-hidden="true" />}{tab.label}
             </button>)}
           </nav>
           <RoleSwitcher value={auth} onChange={handlePersonaChange} />
@@ -422,6 +459,24 @@ export function AppShell({
           studentCode={currentStudent?.studentCode}
           adminOverview={adminOverview}
           positions={positions}
+          onAdminAllocate={
+            auth.role === 'ADMIN' && renderAdminWorkspace
+              ? () => setActiveTab('admin-allocation')
+              : undefined
+          }
+          onAdminAnnounce={
+            auth.role === 'ADMIN' && renderAdminWorkspace
+              ? () => setActiveTab('admin-students')
+              : undefined
+          }
+          onCompanyCreatePosition={
+            auth.role === 'COMPANY' && renderCompanyWorkspace
+              ? () => {
+                  setActiveTab('dv-positions');
+                  onCompanyCreatePosition?.();
+                }
+              : undefined
+          }
         />
 
         {isLoading ? (
@@ -429,6 +484,12 @@ export function AppShell({
             <div className="h-28 animate-pulse rounded-2xl bg-[#dcebf0]" />
             <div className="grid gap-3 md:grid-cols-2"><div className="h-32 animate-pulse rounded-xl bg-[#dcebf0]" /><div className="h-32 animate-pulse rounded-xl bg-[#dcebf0]" /></div>
           </div>
+        ) : auth.role === 'ADMIN' && renderAdminWorkspace ? (
+          renderAdminWorkspace(slotContext)
+        ) : isStudent && renderStudentWorkspace ? (
+          renderStudentWorkspace(slotContext)
+        ) : !isStudent && auth.role === 'COMPANY' && renderCompanyWorkspace ? (
+          renderCompanyWorkspace(slotContext)
         ) : isStudent ? (
           <>
             {activeTab === 'sv-home' && hasSubmitted && (

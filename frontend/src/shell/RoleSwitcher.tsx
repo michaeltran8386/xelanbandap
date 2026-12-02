@@ -21,6 +21,15 @@ export const DEFAULT_PERSONAS: PersonaOption[] = [
     major: 'KTPM',
   },
   {
+    // Seed student who has not applied yet — lets testers walk the NV1/NV2 submission flow.
+    id: 'persona-sv-new',
+    role: 'STUDENT',
+    userId: 'SV_SE170005',
+    label: 'SV SE170005 - KTPM',
+    shortLabel: 'SV mới',
+    major: 'KTPM',
+  },
+  {
     id: 'persona-dv',
     role: 'COMPANY',
     userId: 'COMP_FPT',

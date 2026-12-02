@@ -1,16 +1,29 @@
 import { z } from 'zod';
 import {
+  AdminApplicationListDataSchema,
   AdminOverviewSummarySchema,
   ApiErrorResponseSchema,
   ApplicationItemSchema,
+  CompanyApplicationItemSchema,
+  CompanyApplicationListDataSchema,
   createApiSuccessSchema,
   InterviewItemSchema,
-  InvitationItemSchema,
   NotificationItemSchema,
   OjtPeriodSchema,
   PlacementItemSchema,
   PositionItemSchema,
+  RespondInvitationDataSchema,
+  SendInvitationsDataSchema,
+  StudentApplicationListDataSchema,
+  UpdateInterviewDataSchema,
+  type AdminApplicationListData,
   type AdminOverviewSummary,
+  type CompanyApplicationItem,
+  type CompanyApplicationListData,
+  type RespondInvitationData,
+  type SendInvitationsData,
+  type StudentApplicationListData,
+  type UpdateInterviewData,
   type AllocateStudentPayload,
   type ApiErrorCode,
   type ApiErrorResponse,
@@ -48,6 +61,21 @@ export interface ListApplicationsQuery {
   positionId?: string;
   studentId?: string;
 }
+
+/**
+ * `GET /api/applications` returns the caller's whole progress in one role-scoped payload.
+ * STUDENT: no internal notes / evaluator comments; COMPANY: no `priority`, no WAITING NV2; ADMIN: full view.
+ */
+export type ApplicationListData =
+  | StudentApplicationListData
+  | CompanyApplicationListData
+  | AdminApplicationListData;
+
+const ApplicationListDataSchema: z.ZodType<ApplicationListData> = z.union([
+  StudentApplicationListDataSchema,
+  CompanyApplicationListDataSchema,
+  AdminApplicationListDataSchema,
+]);
 
 export class OjtClientError extends Error {
   public readonly status: number;
@@ -149,11 +177,11 @@ export class OjtApiClient {
         headers,
       });
     } catch {
-      return {
-        success: true,
-        data: mockHandler(),
-        serverTime: nowIsoPlus7(),
-      };
+      // Real-API mode must surface outages instead of silently serving mock data.
+      throw new OjtClientError(
+        makeErrorResponse('INTERNAL_ERROR', 'Không kết nối được máy chủ OJT'),
+        0,
+      );
     }
 
     const json: unknown = await res.json().catch(() => null);
@@ -394,7 +422,7 @@ export class OjtApiClient {
 
   public async listApplications(
     query: ListApplicationsQuery = {},
-  ): Promise<ApiSuccessResponse<ApplicationItem[]>> {
+  ): Promise<ApiSuccessResponse<ApplicationListData>> {
     const params = new URLSearchParams();
     if (query.periodId) params.set('periodId', query.periodId);
     if (query.positionId) params.set('positionId', query.positionId);
@@ -404,19 +432,47 @@ export class OjtApiClient {
     return this.request(
       `/applications${qs ? `?${qs}` : ''}`,
       { method: 'GET' },
-      z.array(ApplicationItemSchema),
-      () =>
-        this.mockStore.applications.filter((app) => {
-          if (this.auth.role === 'STUDENT' && app.studentId !== this.auth.userId) return false;
-          if (this.auth.role === 'COMPANY') {
-            if (app.companyId !== this.auth.userId) return false;
-            if (app.priority === 'NV2' && app.status === 'WAITING') return false;
-          }
-          if (query.periodId && app.periodId !== query.periodId) return false;
-          if (query.positionId && app.positionId !== query.positionId) return false;
-          if (query.studentId && app.studentId !== query.studentId) return false;
+      ApplicationListDataSchema,
+      () => {
+        const { role, userId } = this.auth;
+        const inScope = (item: { periodId: string; studentId: string; positionId: string; companyId: string }) => {
+          if (role === 'STUDENT' && item.studentId !== userId) return false;
+          if (role === 'COMPANY' && item.companyId !== userId) return false;
+          if (query.periodId && item.periodId !== query.periodId) return false;
+          if (query.positionId && item.positionId !== query.positionId) return false;
+          if (query.studentId && item.studentId !== query.studentId) return false;
           return true;
-        }),
+        };
+        const apps = this.mockStore.applications.filter(
+          (app) => inScope(app) && !(role === 'COMPANY' && app.priority === 'NV2' && app.status === 'WAITING'),
+        );
+        const interviews = this.mockStore.interviews.filter(inScope);
+        const invitations = structuredClone(this.mockStore.invitations.filter(inScope));
+        const placements = structuredClone(this.mockStore.placements.filter(inScope));
+
+        if (role === 'STUDENT') {
+          return {
+            applications: apps.map(({ internalNote: _note, ...rest }) => structuredClone(rest)),
+            interviews: interviews.map(({ evaluatorComment: _comment, ...rest }) => structuredClone(rest)),
+            invitations,
+            placements,
+          };
+        }
+        if (role === 'COMPANY') {
+          return {
+            applications: apps.map(({ priority: _priority, ...rest }) => structuredClone(rest)),
+            interviews: structuredClone(interviews),
+            invitations,
+            placements,
+          };
+        }
+        return {
+          applications: structuredClone(apps),
+          interviews: structuredClone(interviews),
+          invitations,
+          placements,
+        };
+      },
     );
   }
 
@@ -511,11 +567,11 @@ export class OjtApiClient {
   public async decideApplication(
     id: string,
     payload: DecideApplicationPayload,
-  ): Promise<ApiSuccessResponse<ApplicationItem>> {
+  ): Promise<ApiSuccessResponse<CompanyApplicationItem>> {
     return this.request(
-      `/applications/${id}/decision`,
-      { method: 'POST', body: JSON.stringify(payload) },
-      ApplicationItemSchema,
+      `/applications/${encodeURIComponent(id)}/decision`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      CompanyApplicationItemSchema,
       () => {
         const app = this.mockStore.applications.find((a) => a.id === id);
         if (!app) {
@@ -531,7 +587,8 @@ export class OjtApiClient {
         } else {
           app.internalNote = payload.internalNotes;
         }
-        return app;
+        const { priority: _priority, ...companyView } = app;
+        return structuredClone(companyView);
       },
     );
   }
@@ -577,11 +634,11 @@ export class OjtApiClient {
   public async updateInterview(
     id: string,
     payload: UpdateInterviewPayload,
-  ): Promise<ApiSuccessResponse<InterviewItem>> {
+  ): Promise<ApiSuccessResponse<UpdateInterviewData>> {
     return this.request(
-      `/interviews/${id}`,
+      `/interviews/${encodeURIComponent(id)}`,
       { method: 'PATCH', body: JSON.stringify(payload) },
-      InterviewItemSchema,
+      UpdateInterviewDataSchema,
       () => {
         const interview = this.mockStore.interviews.find((i) => i.id === id);
         if (!interview) {
@@ -589,6 +646,7 @@ export class OjtApiClient {
         }
         const now = nowIsoPlus7();
         interview.updatedAt = now;
+        let replacementInterview: InterviewItem | null = null;
         if (payload.action === 'CONFIRM') {
           interview.status = 'CONFIRMED';
         } else if (payload.action === 'REQUEST_RESCHEDULE') {
@@ -602,24 +660,39 @@ export class OjtApiClient {
           } else {
             interview.status = 'CANCELLED';
             interview.cancelReason = payload.reason;
+            replacementInterview = {
+              ...structuredClone(interview),
+              id: `INT_${Date.now()}`,
+              startAt: payload.newStartAt,
+              endAt: payload.newEndAt,
+              locationOrLink: payload.newLocationOrLink,
+              status: 'PROPOSED',
+              cancelReason: undefined,
+              createdAt: now,
+              updatedAt: now,
+            };
+            this.mockStore.interviews.push(replacementInterview);
           }
         } else if (payload.action === 'RECORD_RESULT') {
           interview.status = 'COMPLETED';
           interview.result = payload.result;
           interview.evaluatorComment = payload.evaluatorComment;
         }
-        return interview;
+        return {
+          interview: structuredClone(interview),
+          replacementInterview: replacementInterview ? structuredClone(replacementInterview) : null,
+        };
       },
     );
   }
 
   public async sendInvitations(
     payload: SendInvitationsPayload,
-  ): Promise<ApiSuccessResponse<InvitationItem[]>> {
+  ): Promise<ApiSuccessResponse<SendInvitationsData>> {
     return this.request(
       '/invitations',
       { method: 'POST', body: JSON.stringify(payload) },
-      z.array(InvitationItemSchema),
+      SendInvitationsDataSchema,
       () => {
         const now = nowIsoPlus7();
         const created: InvitationItem[] = payload.applicationIds.map((appId, idx) => {
@@ -643,7 +716,7 @@ export class OjtApiClient {
           };
         });
         this.mockStore.invitations.push(...created);
-        return created;
+        return { invitations: structuredClone(created), overCapacityWarning: [] };
       },
     );
   }
@@ -651,20 +724,35 @@ export class OjtApiClient {
   public async respondInvitation(
     id: string,
     payload: RespondInvitationPayload,
-  ): Promise<ApiSuccessResponse<InvitationItem>> {
+  ): Promise<ApiSuccessResponse<RespondInvitationData>> {
     return this.request(
-      `/invitations/${id}/respond`,
-      { method: 'POST', body: JSON.stringify(payload) },
-      InvitationItemSchema,
+      `/invitations/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      RespondInvitationDataSchema,
       () => {
         const inv = this.mockStore.invitations.find((i) => i.id === id);
         if (!inv) {
           throw new OjtClientError(makeErrorResponse('NOT_FOUND', 'Không thấy lời mời'), 404);
         }
         const now = nowIsoPlus7();
+        let placement: PlacementItem | null = null;
         if (payload.action === 'ACCEPT') {
           inv.status = 'ACCEPTED';
           inv.respondedAt = now;
+          placement = {
+            id: `PLC_${Date.now()}`,
+            periodId: inv.periodId,
+            studentId: inv.studentId,
+            positionId: inv.positionId,
+            companyId: inv.companyId,
+            applicationId: inv.applicationId,
+            invitationId: inv.id,
+            source: 'INVITATION',
+            status: 'ACTIVE',
+            confirmedAt: now,
+            cancelledAt: null,
+          };
+          this.mockStore.placements.push(placement);
         } else if (payload.action === 'DECLINE') {
           inv.status = 'DECLINED';
           inv.respondedAt = now;
@@ -675,7 +763,10 @@ export class OjtApiClient {
         } else if (payload.action === 'EXTEND') {
           inv.expiresAt = payload.newExpiresAt;
         }
-        return inv;
+        return {
+          invitation: structuredClone(inv),
+          placement: placement ? structuredClone(placement) : null,
+        };
       },
     );
   }
@@ -743,7 +834,7 @@ export class OjtApiClient {
     payload: AllocateStudentPayload,
   ): Promise<ApiSuccessResponse<PlacementItem>> {
     return this.request(
-      '/admin/allocations',
+      '/admin/placements',
       { method: 'POST', body: JSON.stringify(payload) },
       PlacementItemSchema,
       () => {
@@ -779,8 +870,8 @@ export class OjtApiClient {
     payload: CancelPlacementPayload,
   ): Promise<ApiSuccessResponse<PlacementItem>> {
     return this.request(
-      `/placements/${id}/cancel`,
-      { method: 'POST', body: JSON.stringify(payload) },
+      `/placements/${encodeURIComponent(id)}/cancel`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
       PlacementItemSchema,
       () => {
         const placement = this.mockStore.placements.find((p) => p.id === id);

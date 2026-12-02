@@ -112,8 +112,13 @@ describe('#7 positions', () => {
     expect(ok.body.data.map((p: { id: string }) => p.id)).toEqual(['POS_VNG_AI']);
   });
 
-  it('student cannot read a non-OPEN position by id; company cannot read another company', async () => {
-    expect((await student('SV_IA170003').get('/api/positions/POS_VCS_PENTEST')).status).toBe(403);
+  it('student gets 404 for non-OPEN position by id; company cannot read another company', async () => {
+    const nonOpenRes = await student('SV_IA170003').get('/api/positions/POS_VCS_PENTEST');
+    expect(nonOpenRes.status).toBe(404);
+    expect(nonOpenRes.body.error).toMatchObject({
+      code: 'NOT_FOUND',
+      message: 'Position POS_VCS_PENTEST not found',
+    });
     expect((await company('COMP_FPT').get('/api/positions/POS_VCS_PENTEST')).status).toBe(403);
     expect((await company('COMP_VCS').get('/api/positions/POS_VCS_PENTEST')).status).toBe(200);
     expect((await student('SV_IA170003').get('/api/positions/NOPE')).status).toBe(404);
@@ -594,6 +599,33 @@ describe('#9 invitations', () => {
     setNow('2026-12-05T16:00:00+07:00');
     const res = await student('SV_IA170003').patch('/api/invitations/INV_IA170003_01', { action: 'ACCEPT' });
     expect(res.status).toBe(409);
+  });
+
+  it('declining an expired invitation directly in store persists EXPIRED and OFFER_EXPIRED before throwing', async () => {
+    const sub = await student('SV_SE170005').post('/api/applications', {
+      periodId: PERIOD, studentId: 'SV_SE170005', nv1PositionId: 'POS_FPT_FE', nv2PositionId: 'POS_VNG_AI',
+    });
+    const [nv1, nv2] = sub.body.data;
+    const sent = await company('COMP_FPT').post('/api/invitations', {
+      applicationIds: [nv1.id], expiresAt: '2026-12-05T09:00:00+07:00',
+    });
+    const invId = sent.body.data.invitations[0].id as string;
+
+    setNow('2026-12-05T09:00:00+07:00');
+    await expect(
+      store.respondInvitation(invId, { action: 'DECLINE', reason: 'Quá hạn' }, { role: 'STUDENT', userId: 'SV_SE170005' }),
+    ).rejects.toMatchObject({ statusCode: 409, code: 'DEADLINE_PASSED' });
+
+    const snap = store.getSnapshot();
+    expect(snap.invitations.find((i) => i.id === invId)).toMatchObject({
+      status: 'EXPIRED',
+      respondedAt: null,
+    });
+    expect(snap.applications.find((a) => a.id === nv1.id)).toMatchObject({
+      status: 'UNSUCCESSFUL',
+      endReason: 'OFFER_EXPIRED',
+    });
+    expect(snap.applications.find((a) => a.id === nv2.id)?.status).toBe('SUBMITTED');
   });
 });
 

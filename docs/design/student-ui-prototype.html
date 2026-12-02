@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OJT · Không gian sinh viên</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink:#162b24; --muted:#52635b; --paper:#f5f6f1; --surface:#fff; --line:#dce4dc;
+    --forest:#164b39; --forest-dark:#102f25; --lime:#e0f798; --soft:#e8f0e7;
+    --warn:#73500d; --warn-bg:#fff1cd; --radius:20px;
+    font: 16px/1.55 Inter, "Segoe UI", system-ui, sans-serif;
+    color:var(--ink); background:var(--paper);
+  }
+  * { box-sizing:border-box }
+  body { margin:0 }
+  a { color:inherit; text-decoration:none }
+  a:focus-visible,input:focus-visible,button:focus-visible,summary:focus-visible { outline:3px solid #287557; outline-offset:4px }
+  h1,h2,h3,p { margin:0 }
+  h1 {font-size:clamp(2.2rem,5vw,3.45rem); letter-spacing:-.06em; line-height:1.06}
+  h2 {font-size:1.36rem; letter-spacing:-.035em; line-height:1.25}
+  h3 {font-size:1.06rem; line-height:1.3}
+  small,.muted { color:var(--muted) }
+  .frame {max-width:1200px; margin:auto}
+  .bar {background:var(--surface); border-bottom:1px solid var(--line)}
+  .bar-inner {min-height:76px; padding:12px 32px; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:22px}
+  .brand,.profile {display:flex; align-items:center; gap:11px; min-width:0}
+  .brand strong,.profile strong {display:block; line-height:1.15}
+  .brand small,.profile small {display:block; font-size:.76rem; margin-top:3px}
+  .mark,.avatar,.tile {display:grid; place-items:center; flex:none; font-weight:800; border-radius:12px}
+  .mark {width:43px;height:43px;background:var(--forest);color:white;font-size:.82rem;letter-spacing:-.04em}
+  .avatar {width:39px;height:39px;border-radius:50%;background:var(--soft);font-size:.82rem}
+  .profile {justify-self:end}
+  nav {display:flex; flex-wrap:wrap; gap:4px}
+  nav a {padding:10px 14px; min-height:44px; border-radius:10px; font-size:.89rem; font-weight:650; white-space:nowrap}
+  nav a:hover,nav a[aria-current="page"] {background:var(--soft); color:var(--forest-dark)}
+  main {padding:30px 32px 24px}
+  .topline,.row,.actions,.meta {display:flex; align-items:center; flex-wrap:wrap; gap:12px}
+  .topline {justify-content:space-between; margin-bottom:20px}
+  .kicker {font-size:.75rem;font-weight:800;letter-spacing:.10em;text-transform:uppercase}
+  .demo {font-size:.75rem;color:var(--muted); border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+  .hero-grid,.workspace {display:grid; grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); gap:16px}
+  .hero,.period,.card {border-radius:var(--radius); padding:26px}
+  .hero {position:relative; isolation:isolate; overflow:hidden; background:var(--forest-dark);color:white;min-height:265px;display:grid;align-content:center;justify-items:start;gap:14px;padding:35px}
+  .hero::after {content:"";position:absolute;z-index:-1;inset:0;background:repeating-radial-gradient(ellipse at 96% 110%,transparent 0 23px,#a3df9d24 24px 25px,transparent 26px 36px);mask-image:linear-gradient(95deg,transparent 40%,black)}
+  .hero .kicker,.hero p {color:#d7ebd8}
+  .hero p {max-width:40ch}
+  .period {background:var(--lime); display:grid; align-content:space-between; gap:21px; min-height:265px}
+  .period h2 {font-size:1.8rem;margin-top:7px}
+  .period-date {padding-top:14px;border-top:1px solid #14342633}
+  .period-date strong {display:block;font-size:1.13rem}
+  .card {background:var(--surface);border:1px solid var(--line)}
+  .btn {display:inline-flex; align-items:center; justify-content:center; gap:9px; padding:10px 15px; min-height:44px; border:1px solid transparent; border-radius:11px; font:inherit; font-size:.89rem; font-weight:750; cursor:pointer}
+  .primary {background:var(--forest);color:white}
+  .primary:hover {background:var(--forest-dark)}
+  .hero .primary {background:var(--lime);color:var(--forest-dark)}
+  .hero .primary:hover {background:#edfbc5}
+  .secondary {background:var(--surface);border-color:#aebeb0;color:var(--forest-dark)}
+  .secondary:hover {background:var(--soft)}
+  .section {margin-top:26px}
+  .section-head {display:flex; align-items:end; justify-content:space-between; gap:14px; margin-bottom:12px}
+  .steps,.listing {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .step {padding:16px; display:flex; align-items:flex-start; gap:11px}
+  .tile {width:34px;height:34px;background:var(--soft);color:var(--forest-dark);font-size:.8rem}
+  .step p {font-size:.875rem;color:var(--muted);margin-top:3px}
+  .step:first-child {border-color:#93aa96}
+  .state {display:inline-flex; align-items:center; gap:7px; max-width:100%;line-height:1.35;padding:5px 9px;border-radius:7px;background:var(--soft);color:var(--forest-dark);font-size:.76rem;font-weight:750}
+  .state::before {content:"";width:6px;height:6px;background:currentColor;border-radius:50%;flex:none}
+  .state.warn {background:var(--warn-bg);color:var(--warn)}
+  .strip {display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;margin-top:20px;padding:14px 17px}
+  .strip p {font-size:.9rem}
+  .link {font-weight:750;color:var(--forest);text-decoration:underline;text-underline-offset:3px}
+  .page-head {margin:8px 0 24px}
+  .page-head h1 {font-size:clamp(2rem,5vw,3.15rem);margin-bottom:8px}
+  .workspace {align-items:start}
+  .stack {display:grid;gap:12px}
+  .list-card {display:grid;gap:9px;padding:19px}
+  .list-card h3 {font-size:1.16rem}
+  .list-card p {font-size:.88rem}
+  .list-card .actions,.selection .actions {margin-top:4px}
+  .list-card .row {justify-content:space-between}
+  .selection h2 {margin-bottom:13px}
+  .selection-item {padding:11px 0;border-top:1px solid var(--line)}
+  .selection-item strong,.selection-item small {display:block}
+  .selection-item small {font-size:.8rem}
+  .selection .btn {width:100%;margin-top:8px}
+  label {font-weight:650}
+  input[type="search"] {width:100%;min-height:44px;padding:8px 12px;border:1px solid #9cae9e;border-radius:10px;font:inherit;color:var(--ink);background:white}
+  .filter {display:grid;gap:5px}
+  .notice {background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:12px;font-size:.9rem}
+  .confirm {display:flex;align-items:flex-start;gap:9px;padding:12px;background:var(--soft);border-radius:10px;font-size:.9rem}
+  .confirm input {width:19px;height:19px;flex:none;accent-color:var(--forest)}
+  .rail {list-style:none;margin:12px 0 0;padding:0}
+  .rail li {border-top:1px solid var(--line);padding:10px 0;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
+  .view {display:none}
+  #home {display:block}
+  .view:target {display:block}
+  main:has(.view:target) #home:not(:target) {display:none}
+  .foot {padding:0 32px 22px;color:var(--muted);font-size:.8rem}
+  .skip {position:absolute;left:12px;top:-4rem;padding:8px;background:white;z-index:2}
+  .skip:focus {top:8px}
+  @media(max-width:780px) {
+    .bar-inner {grid-template-columns:1fr auto;gap:8px}
+    .bar-inner nav {grid-row:2;grid-column:1/-1}
+    .hero-grid,.workspace {grid-template-columns:1fr}
+    .hero,.period {min-height:auto}
+    .period {gap:14px}
+    .steps,.listing {grid-template-columns:1fr}
+  }
+  @media(max-width:460px) {
+    .bar-inner,main,.foot {padding-inline:16px}
+    .bar-inner nav {justify-content:space-between;gap:0}
+    nav a {padding-inline:9px;font-size:.84rem}
+    .hero,.period,.card {padding:18px}
+    .hero {padding-block:24px}
+    .profile .identity {display:none}
+    main {padding-block:18px}
+    .topline {margin-bottom:14px}
+    .section {margin-top:20px}
+    .section-head {align-items:start}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main-content">Đến nội dung</a>
+<header class="bar"><div class="bar-inner frame">
+  <a class="brand" href="#home" aria-label="OJT, tổng quan sinh viên"><span class="mark" aria-hidden="true">OJT</span><span><strong>Cổng thực tập</strong><small>Không gian sinh viên</small></span></a>
+  <nav aria-label="Điều hướng sinh viên">
+    <a href="#home" aria-current="page">Tổng quan</a>
+    <a href="#discover">Tìm vị trí</a>
+    <a href="#tracking">Đơn của tôi</a>
+  </nav>
+  <div class="profile"><span class="identity"><strong>Minh Anh</strong><small>SE170099 · KTPM</small></span><span class="avatar" role="img" aria-label="Sinh viên Minh Anh">MA</span></div>
+</div></header>
+<main class="frame" id="main-content">
+  <div class="topline"><span class="kicker">Đợt OJT Spring 2027</span><span class="demo">Bản mẫu · Dữ liệu minh họa</span></div>
+  <section class="view" id="home" aria-labelledby="home-title">
+    <div class="hero-grid">
+      <article class="hero">
+        <span class="kicker" id="home-next">Bước tiếp theo · Tìm vị trí</span>
+        <h1 id="home-title" tabindex="-1">Chọn nơi thực tập<br>phù hợp với bạn</h1>
+        <p id="home-description">Bắt đầu với một vị trí chính. Bạn có thể chọn thêm một vị trí dự phòng trước khi nộp.</p>
+        <a class="btn primary" id="home-action" href="#discover">Tìm vị trí phù hợp <span aria-hidden="true">→</span></a>
+      </article>
+      <aside class="period" aria-label="Thông tin đợt ứng tuyển">
+        <div><span class="kicker">Trạng thái của bạn</span><h2 id="home-status">Chưa nộp đơn</h2></div>
+        <div class="period-date"><small>Hạn cuối của đợt · UTC+7</small><strong>31/12/2026, 23:59</strong><small>Mỗi vị trí có hạn nộp riêng.</small></div>
+      </aside>
+    </div>
+    <div class="section">
+      <div class="section-head"><h2>Quy trình ứng tuyển</h2></div>
+      <div class="steps">
+        <article class="card step"><span class="tile" aria-hidden="true">01</span><div><h3>Chọn nguyện vọng</h3><p>NV1 bắt buộc, NV2 tùy chọn.</p></div></article>
+        <article class="card step"><span class="tile" aria-hidden="true">02</span><div><h3>Kiểm tra và nộp</h3><p>Xem lại hồ sơ và CV trước khi gửi.</p></div></article>
+        <article class="card step"><span class="tile" aria-hidden="true">03</span><div><h3>Theo dõi kết quả</h3><p>Xem đơn, lịch phỏng vấn và lời mời.</p></div></article>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-head"><h2>Vị trí cùng ngành</h2><a class="link" href="#discover">Xem danh sách <span aria-hidden="true">↗</span></a></div>
+      <div class="listing">
+        <article class="card list-card"><p class="muted">Northstar Studio</p><h3>Frontend Developer Intern</h3><div class="row"><p>Hybrid · Hà Nội</p><span class="state">3 chỗ còn lại</span></div></article>
+        <article class="card list-card"><p class="muted">Meridian Labs</p><h3>Software Engineer Intern</h3><div class="row"><p>Onsite · TP.HCM</p><span class="state">2 chỗ còn lại</span></div></article>
+        <article class="card list-card"><p class="muted">Cloudline Systems</p><h3>QA Engineer Intern</h3><div class="row"><p>Remote</p><span class="state warn">Sắp hết hạn</span></div></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="discover" aria-labelledby="discover-title">
+    <div class="page-head"><h1 id="discover-title" tabindex="-1">Tìm vị trí thực tập</h1><p class="muted">Đối chiếu chuyên ngành và hạn nộp trước khi chọn.</p></div>
+    <div class="workspace">
+      <div class="stack">
+        <div class="card filter"><label for="search">Tìm theo vị trí hoặc đơn vị</label><input id="search" type="search" placeholder="Ví dụ: Frontend" aria-controls="position-list"><small id="match-count" role="status">3 vị trí · Kỹ thuật phần mềm</small></div>
+        <div class="stack" id="position-list">
+          <article class="card list-card" data-search="frontend developer intern northstar studio">
+            <div class="row"><p class="muted">Northstar Studio</p><span class="state">3 chỗ còn lại</span></div><h3>Frontend Developer Intern</h3>
+            <p>Hybrid · Hà Nội · Hạn 20/12, 23:59</p>
+            <details><summary>Xem yêu cầu</summary><p>Kiến thức HTML, CSS và TypeScript. Phối hợp cùng nhóm sản phẩm để xây giao diện web.</p></details>
+            <div class="actions"><button class="btn primary" type="button" data-priority="NV1" data-position="northstar" aria-pressed="false">Chọn NV1</button><button class="btn secondary" type="button" data-priority="NV2" data-position="northstar" aria-pressed="false">Chọn NV2</button></div>
+          </article>
+          <article class="card list-card" data-search="software engineer intern meridian labs">
+            <div class="row"><p class="muted">Meridian Labs</p><span class="state">2 chỗ còn lại</span></div><h3>Software Engineer Intern</h3>
+            <p>Onsite · TP.HCM · Hạn 25/12, 23:59</p>
+            <details><summary>Xem yêu cầu</summary><p>Kiến thức lập trình hướng đối tượng và Git. Có thể làm việc tại văn phòng.</p></details>
+            <div class="actions"><button class="btn primary" type="button" data-priority="NV1" data-position="meridian" aria-pressed="false">Chọn NV1</button><button class="btn secondary" type="button" data-priority="NV2" data-position="meridian" aria-pressed="false">Chọn NV2</button></div>
+          </article>
+          <article class="card list-card" data-search="qa engineer intern cloudline systems">
+            <div class="row"><p class="muted">Cloudline Systems</p><span class="state warn">Sắp hết hạn</span></div><h3>QA Engineer Intern</h3>
+            <p>Remote · Hạn 04/12, 17:00</p>
+            <details><summary>Xem yêu cầu</summary><p>Biết viết ca kiểm thử và mô tả lỗi rõ ràng. Phối hợp từ xa theo giờ Việt Nam.</p></details>
+            <div class="actions"><button class="btn primary" type="button" data-priority="NV1" data-position="cloudline" aria-pressed="false">Chọn NV1</button><button class="btn secondary" type="button" data-priority="NV2" data-position="cloudline" aria-pressed="false">Chọn NV2</button></div>
+          </article>
+        </div>
+      </div>
+      <aside class="card selection"><h2>Nguyện vọng đã chọn</h2>
+        <div class="selection-item"><strong>NV1 · Vị trí chính</strong><small data-choice="NV1">Chưa chọn NV1</small></div>
+        <div class="selection-item"><strong>NV2 · Vị trí dự phòng</strong><small data-choice="NV2">Chưa chọn NV2</small></div>
+        <p role="status" id="selection-status" class="muted">Chọn NV1 để tiếp tục.</p>
+        <a class="btn primary" href="#review" id="review-link" hidden>Xem lại trước khi nộp <span aria-hidden="true">→</span></a>
+      </aside>
+    </div>
+  </section>
+
+  <section class="view" id="review" aria-labelledby="review-title">
+    <div class="page-head"><h1 id="review-title" tabindex="-1">Xem lại trước khi nộp</h1><p class="muted">Kiểm tra thứ tự nguyện vọng và hồ sơ sẽ được gửi.</p></div>
+    <div class="workspace">
+      <div class="card stack"><h2>Nguyện vọng</h2>
+        <div class="selection-item"><strong>NV1 · Vị trí chính</strong><small data-choice="NV1">Chưa chọn NV1</small></div>
+        <div class="selection-item"><strong>NV2 · Vị trí dự phòng</strong><small data-choice="NV2">Chưa chọn NV2</small></div>
+        <p class="notice" id="early-warning" hidden>Hạn NV2 sớm hơn hạn NV1. NV2 có thể hết hạn trước khi được kích hoạt.</p>
+        <h2>Hồ sơ gửi kèm</h2><p>Minh Anh · SE170099 · Kỹ thuật phần mềm</p><p class="muted">CV_Minh_Anh.pdf · 1,2 MB</p>
+      </div>
+      <form class="card stack" id="review-form">
+        <h2>Xác nhận nộp</h2>
+        <label class="confirm"><input type="checkbox" required> <span>Tôi hiểu rằng sau khi nộp, tôi không thể sửa hoặc rút đơn.</span></label>
+        <button class="btn primary" id="submit-button" type="submit">Mô phỏng nộp nguyện vọng</button>
+        <a class="link" href="#discover">Quay lại chọn vị trí</a>
+      </form>
+    </div>
+  </section>
+
+  <section class="view" id="tracking" aria-labelledby="tracking-title">
+    <div class="page-head"><h1 id="tracking-title" tabindex="-1">Đơn của tôi</h1><p class="muted">Xem tiến độ riêng của từng nguyện vọng.</p></div>
+    <div id="tracking-empty" class="card stack"><h2>Bạn chưa gửi đơn</h2><p class="muted">Sau khi nộp, tiến độ đơn và các việc cần phản hồi sẽ hiện ở đây.</p><div><a class="btn primary" href="#discover">Tìm vị trí phù hợp</a></div></div>
+    <div id="tracking-result" hidden>
+      <div class="workspace">
+        <article class="card stack"><span class="state">NV1 · Đã tiếp nhận</span><h2 id="tracking-nv1">Vị trí chính</h2><ul class="rail"><li><strong>Đã nộp hồ sơ</strong><small>Hoàn tất</small></li><li><strong>Đơn vị xem hồ sơ</strong><small>Đang chờ</small></li></ul></article>
+        <article class="card stack" id="tracking-backup"><span class="state warn">NV2 · Chờ kích hoạt</span><h2 id="tracking-nv2">Vị trí dự phòng</h2><p class="muted">NV2 chỉ được xem xét nếu NV1 không thành công khi NV2 vẫn đủ điều kiện.</p></article>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="foot frame">Bản mẫu Student · Các thao tác chỉ dùng dữ liệu minh họa.</footer>
+<script>
+  const positions = {
+    northstar: { title: 'Frontend Developer Intern', deadline: 20 },
+    meridian: { title: 'Software Engineer Intern', deadline: 25 },
+    cloudline: { title: 'QA Engineer Intern', deadline: 4 },
+  };
+  const choices = { NV1: null, NV2: null };
+  let submitted = false;
+  const search = document.querySelector('#search');
+  const selectButtons = document.querySelectorAll('[data-priority]');
+  const confirmation = document.querySelector('#review-form input');
+  const viewIds = new Set(['home', 'discover', 'review', 'tracking']);
+
+  function updateView() {
+    const view = location.hash.slice(1);
+    const active = viewIds.has(view) ? view : 'home';
+    document.querySelectorAll('nav a').forEach(link => {
+      if (link.hash === '#' + (active === 'review' ? 'discover' : active)) {
+        link.setAttribute('aria-current', 'page');
+      } else {
+        link.removeAttribute('aria-current');
+      }
+    });
+    if (viewIds.has(view)) document.querySelector('#' + view + ' h1').focus();
+  }
+
+  function updateChoices() {
+    document.querySelectorAll('[data-choice]').forEach(label => {
+      const priority = label.dataset.choice;
+      label.textContent = positions[choices[priority]]?.title ?? 'Chưa chọn ' + priority;
+    });
+    selectButtons.forEach(button => {
+      const selected = choices[button.dataset.priority] === button.dataset.position;
+      button.setAttribute('aria-pressed', String(selected));
+      button.disabled = submitted;
+      button.textContent = (selected ? 'Bỏ chọn ' : 'Chọn ') + button.dataset.priority;
+    });
+    document.querySelector('#review-link').hidden = submitted || !choices.NV1;
+    document.querySelector('#submit-button').disabled = submitted || !choices.NV1;
+    document.querySelector('#selection-status').textContent = submitted
+      ? 'Đơn đã gửi. Bạn có thể xem tiến độ ở Đơn của tôi.'
+      : choices.NV1
+        ? 'Đã chọn ' + (choices.NV2 ? 'NV1 và NV2.' : 'NV1.')
+        : 'Chọn NV1 để tiếp tục.';
+    document.querySelector('#early-warning').hidden = !(choices.NV1 && choices.NV2 &&
+      positions[choices.NV2].deadline < positions[choices.NV1].deadline);
+  }
+
+  selectButtons.forEach(button => button.addEventListener('click', () => {
+    const { priority, position } = button.dataset;
+    const other = priority === 'NV1' ? 'NV2' : 'NV1';
+    if (choices[other] === position) choices[other] = null;
+    choices[priority] = choices[priority] === position ? null : position;
+    confirmation.checked = false;
+    updateChoices();
+  }));
+
+  search.addEventListener('input', () => {
+    const query = search.value.trim().toLowerCase();
+    let count = 0;
+    document.querySelectorAll('[data-search]').forEach(card => {
+      card.hidden = !card.dataset.search.includes(query);
+      if (!card.hidden) count += 1;
+    });
+    document.querySelector('#match-count').textContent = count
+      ? count + ' vị trí · Kỹ thuật phần mềm'
+      : 'Không tìm thấy vị trí. Hãy thử từ khóa khác.';
+  });
+
+  document.querySelector('#review-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (submitted || !choices.NV1 || !confirmation.checked) return;
+    document.querySelector('#tracking-nv1').textContent = positions[choices.NV1].title;
+    document.querySelector('#tracking-backup').hidden = !choices.NV2;
+    if (choices.NV2) document.querySelector('#tracking-nv2').textContent = positions[choices.NV2].title;
+    document.querySelector('#tracking-empty').hidden = true;
+    document.querySelector('#tracking-result').hidden = false;
+    submitted = true;
+    document.querySelector('#home-next').textContent = 'Bước tiếp theo · Theo dõi đơn';
+    document.querySelector('#home-title').textContent = 'Hồ sơ của bạn đã được gửi';
+    document.querySelector('#home-status').textContent = 'Đang ứng tuyển';
+    document.querySelector('#home-description').textContent = 'Xem tiến độ từng nguyện vọng trong Đơn của tôi.';
+    const homeAction = document.querySelector('#home-action');
+    homeAction.href = '#tracking';
+    homeAction.textContent = 'Theo dõi đơn';
+    confirmation.checked = false;
+    updateChoices();
+    location.hash = 'tracking';
+  });
+
+  window.addEventListener('hashchange', updateView);
+  updateChoices();
+  updateView();
+</script>
+<style>[hidden] {display:none!important} button:disabled {opacity:.55;cursor:not-allowed}</style>
+</body>
+</html>

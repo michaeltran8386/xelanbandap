@@ -1,0 +1,19 @@
+{
+  "name": "ojt-application-placement",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:shared": "node --test shared/tests/ojt-contract.test.mjs",
+    "test:e2e": "node --test e2e/contract-verification.spec.ts",
+    "test": "node --test shared/tests/ojt-contract.test.mjs e2e/contract-verification.spec.ts"
+  },
+  "dependencies": {
+    "zod": "^4.1.11"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,17 +1,24 @@
 import type {
   AdminOverviewSummary,
-  ApplicationItem,
+  InvitationItem,
   NotificationItem,
   OjtPeriod,
+  PlacementItem,
   PositionFilterState,
   PositionItem,
   StudentPeriodStatus,
+  StudentProfile,
   UserRole,
 } from '@shared/contracts/ojt-contract';
 import { INITIAL_OJT_SEED } from '@shared/seed/ojt-seed-data';
 import { Bell, Briefcase, CalendarDays, Check, ChevronRight, Clock3, FileText, MapPin, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ojtApiClient, type AuthContext } from '../api/ojt-client';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ojtApiClient, type ApplicationListData, type AuthContext } from '../api/ojt-client';
+import type {
+  AnyApplicationRecord,
+  AnyInterviewRecord,
+  StatusCardWorkflowTrigger,
+} from '../components/cards/ApplicationStatusCards';
 import { PositionFilterBar } from '../components/filter/PositionFilterBar';
 import { HeroOverviewBanner } from '../components/overview/HeroOverviewBanner';
 import {
@@ -23,8 +30,21 @@ import {
 export interface AppShellSlotContext {
   auth: AuthContext;
   activePeriod: OjtPeriod | null;
+  serverTime: string;
   positions: PositionItem[];
-  applications: ApplicationItem[];
+  filters: PositionFilterState;
+  setFilters: (next: PositionFilterState) => void;
+  defaultStudentMajor?: StudentProfile['major'];
+  applications: AnyApplicationRecord[];
+  interviews: AnyInterviewRecord[];
+  invitations: InvitationItem[];
+  placements: PlacementItem[];
+  notifications: NotificationItem[];
+  activeTab: string;
+  setActiveTab: (tab: string) => void;
+  markNotificationRead: (id: string) => Promise<void>;
+  currentStudent: StudentProfile | null;
+  hasSubmitted: boolean;
   adminOverview: AdminOverviewSummary | null;
   refreshData: () => Promise<void>;
 }
@@ -33,6 +53,25 @@ export interface AppShellProps {
   renderPositionGrid?: (ctx: AppShellSlotContext) => ReactNode;
   renderApplicationCards?: (ctx: AppShellSlotContext) => ReactNode;
   renderDetailModal?: (ctx: AppShellSlotContext) => ReactNode;
+  renderAdminWorkspace?: (ctx: AppShellSlotContext) => ReactNode;
+  renderStudentWorkspace?: (ctx: AppShellSlotContext) => ReactNode;
+  renderCompanyWorkspace?: (ctx: AppShellSlotContext) => ReactNode;
+  onCompanyCreatePosition?: () => void;
+  /** Opens a workflow action (confirm interview, accept invitation, …) from the shell's own summary cards. */
+  onTriggerAction?: (trigger: StatusCardWorkflowTrigger) => void;
+}
+
+const EMPTY_PROGRESS: ApplicationListData = {
+  applications: [],
+  interviews: [],
+  invitations: [],
+  placements: [],
+};
+
+function formatSlot(startAt: string, endAt: string): string {
+  const day = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' });
+  const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
+  return `${day.format(new Date(startAt))} · ${time.format(new Date(startAt))}–${time.format(new Date(endAt))}`;
 }
 
 interface RoleTabMeta {
@@ -43,10 +82,21 @@ interface RoleTabMeta {
 const ROLE_TABS: Record<UserRole, RoleTabMeta[]> = {
   STUDENT: [
     { id: 'sv-home', label: 'Đơn & Lịch của tôi' },
-    { id: 'sv-find', label: 'Tìm vị trí' },
+    { id: 'sv-find', label: 'Doanh nghiệp & Vị trí' },
+    { id: 'sv-profile', label: 'Hồ sơ & Form nộp CV' },
   ],
-  COMPANY: [{ id: 'dv-main', label: 'Quản lý tin & Ứng viên' }],
-  ADMIN: [{ id: 'admin-main', label: 'Duyệt tin & Phân bổ SV' }],
+  COMPANY: [
+    { id: 'dv-positions', label: 'Tin tuyển dụng' },
+    { id: 'dv-candidates', label: 'Hồ sơ & CV ứng viên' },
+    { id: 'dv-interviews', label: 'Phỏng vấn & Vị trí chốt' },
+  ],
+  ADMIN: [
+    { id: 'admin-overview', label: 'Tổng quan' },
+    { id: 'admin-students', label: 'Sinh viên & CV' },
+    { id: 'admin-applications', label: 'Nguyện vọng' },
+    { id: 'admin-companies', label: 'Doanh nghiệp' },
+    { id: 'admin-allocation', label: 'Phân bổ vị trí' },
+  ],
 };
 
 function formatServerClock(iso: string): string {
@@ -106,6 +156,11 @@ export function AppShell({
   renderPositionGrid,
   renderApplicationCards,
   renderDetailModal,
+  renderAdminWorkspace,
+  renderStudentWorkspace,
+  renderCompanyWorkspace,
+  onCompanyCreatePosition,
+  onTriggerAction,
 }: AppShellProps) {
   const [auth, setAuth] = useState<AuthContext>(() => ojtApiClient.getAuthContext());
   const [periods, setPeriods] = useState<OjtPeriod[]>([]);
@@ -114,7 +169,12 @@ export function AppShell({
     new Date().toISOString(),
   );
   const [positions, setPositions] = useState<PositionItem[]>([]);
-  const [applications, setApplications] = useState<ApplicationItem[]>([]);
+  const [progress, setProgress] = useState<ApplicationListData>(EMPTY_PROGRESS);
+  const loadSeq = useRef(0);
+  const applications: AnyApplicationRecord[] = progress.applications;
+  const interviews: AnyInterviewRecord[] = progress.interviews;
+  const invitations: InvitationItem[] = progress.invitations;
+  const placements: PlacementItem[] = progress.placements;
   const [adminOverview, setAdminOverview] = useState<AdminOverviewSummary | null>(
     null,
   );
@@ -145,12 +205,16 @@ export function AppShell({
     [applications, auth.userId],
   );
   const studentInterview = useMemo(
-    () => INITIAL_OJT_SEED.interviews.find((interview) => interview.studentId === auth.userId),
-    [auth.userId],
+    () => interviews.find((interview) => interview.studentId === auth.userId && interview.status === 'PROPOSED'),
+    [interviews, auth.userId],
   );
   const studentInvitation = useMemo(
-    () => INITIAL_OJT_SEED.invitations.find((invitation) => invitation.studentId === auth.userId && invitation.status === 'PENDING'),
-    [auth.userId],
+    () => invitations.find((invitation) => invitation.studentId === auth.userId && invitation.status === 'PENDING'),
+    [invitations, auth.userId],
+  );
+  const applicationById = useMemo(
+    () => new Map(applications.map((application) => [application.id, application])),
+    [applications],
   );
 
   const retryLoad = async () => {
@@ -187,7 +251,12 @@ export function AppShell({
 
   const loadWorkspaceData = useCallback(
     async (periodIdOverride?: string) => {
+      // Ignore responses from loads superseded by a newer one (e.g. after switching persona).
+      const seq = ++loadSeq.current;
+      const isStale = () => seq !== loadSeq.current;
+
       const periodsRes = await ojtApiClient.listPeriods();
+      if (isStale()) return;
       setPeriods(periodsRes.data);
       setServerTime(periodsRes.serverTime);
 
@@ -212,20 +281,22 @@ export function AppShell({
         }),
         ojtApiClient.listNotifications(),
       ]);
+      if (isStale()) return;
 
       setPositions(posRes.data);
-      setApplications(appRes.data);
+      setProgress(appRes.data);
       setNotifications(notifRes.data);
       setServerTime(posRes.serverTime);
 
       if (auth.role === 'ADMIN' && resolvedPeriodId) {
         const overviewRes = await ojtApiClient.getAdminOverview(resolvedPeriodId);
+        if (isStale()) return;
         setAdminOverview(overviewRes.data);
       } else {
         setAdminOverview(null);
       }
     },
-    [auth.role, filters, selectedPeriodId],
+    [auth.role, auth.userId, filters, selectedPeriodId],
   );
 
   useEffect(() => {
@@ -262,7 +333,8 @@ export function AppShell({
 
   const studentPeriodStatus: StudentPeriodStatus = useMemo(() => {
     if (auth.role !== 'STUDENT') return 'NOT_APPLIED';
-    if (applications.some((a) => a.status === 'ACCEPTED')) return 'PLACED';
+    // School allocations have no application, so an active placement is the source of truth.
+    if (placements.some((p) => p.status === 'ACTIVE')) return 'PLACED';
     if (
       applications.some((a) =>
         ['WAITING', 'SUBMITTED', 'INTERVIEWING', 'PASSED', 'OFFERED'].includes(
@@ -274,7 +346,7 @@ export function AppShell({
     }
     if (applications.length > 0) return 'AWAITING_SCHOOL';
     return 'NOT_APPLIED';
-  }, [applications, auth.role]);
+  }, [applications, placements, auth.role]);
 
   const hasSubmitted = isStudent && studentPeriodStatus !== 'NOT_APPLIED';
 
@@ -288,8 +360,21 @@ export function AppShell({
   const slotContext: AppShellSlotContext = {
     auth,
     activePeriod,
+    serverTime,
     positions,
+    filters,
+    setFilters,
+    defaultStudentMajor: activePersona.major,
     applications,
+    interviews,
+    invitations,
+    placements,
+    notifications,
+    activeTab,
+    setActiveTab,
+    markNotificationRead: handleMarkNotificationRead,
+    currentStudent,
+    hasSubmitted,
     adminOverview,
     refreshData: () => loadWorkspaceData(selectedPeriodId),
   };
@@ -347,7 +432,11 @@ export function AppShell({
           <nav aria-label="Điều hướng chính" className="workspace-nav">
             {visibleTabs.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
               aria-current={activeTab === tab.id ? 'page' : undefined} data-testid={`nav-tab-${tab.id}`}>
-              {tab.id === 'sv-find' ? <Briefcase size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />}{tab.label}
+              {tab.id === 'sv-find' || tab.id === 'dv-positions'
+                ? <Briefcase size={16} aria-hidden="true" />
+                : tab.id === 'dv-interviews'
+                  ? <CalendarDays size={16} aria-hidden="true" />
+                  : <FileText size={16} aria-hidden="true" />}{tab.label}
             </button>)}
           </nav>
           <RoleSwitcher value={auth} onChange={handlePersonaChange} />
@@ -370,6 +459,24 @@ export function AppShell({
           studentCode={currentStudent?.studentCode}
           adminOverview={adminOverview}
           positions={positions}
+          onAdminAllocate={
+            auth.role === 'ADMIN' && renderAdminWorkspace
+              ? () => setActiveTab('admin-allocation')
+              : undefined
+          }
+          onAdminAnnounce={
+            auth.role === 'ADMIN' && renderAdminWorkspace
+              ? () => setActiveTab('admin-students')
+              : undefined
+          }
+          onCompanyCreatePosition={
+            auth.role === 'COMPANY' && renderCompanyWorkspace
+              ? () => {
+                  setActiveTab('dv-positions');
+                  onCompanyCreatePosition?.();
+                }
+              : undefined
+          }
         />
 
         {isLoading ? (
@@ -377,16 +484,29 @@ export function AppShell({
             <div className="h-28 animate-pulse rounded-2xl bg-[#dcebf0]" />
             <div className="grid gap-3 md:grid-cols-2"><div className="h-32 animate-pulse rounded-xl bg-[#dcebf0]" /><div className="h-32 animate-pulse rounded-xl bg-[#dcebf0]" /></div>
           </div>
+        ) : auth.role === 'ADMIN' && renderAdminWorkspace ? (
+          renderAdminWorkspace(slotContext)
+        ) : isStudent && renderStudentWorkspace ? (
+          renderStudentWorkspace(slotContext)
+        ) : !isStudent && auth.role === 'COMPANY' && renderCompanyWorkspace ? (
+          renderCompanyWorkspace(slotContext)
         ) : isStudent ? (
           <>
             {activeTab === 'sv-home' && hasSubmitted && (
               <section aria-labelledby="student-actions-title" className="student-workspace space-y-4">
-                <div className="flex items-end justify-between gap-4"><div><h2 id="student-actions-title" className="text-xl font-bold tracking-tight text-[#002941]">Việc cần bạn xử lý</h2><p className="mt-1 text-sm text-slate-600">Kiểm tra trước khi hết hạn để không bỏ lỡ cơ hội.</p></div><span className="rounded-full bg-[#b6dfed] px-3 py-1 text-xs font-bold text-[#002941]">{(studentInterview?.status === 'PROPOSED' ? 1 : 0) + (studentInvitation ? 1 : 0)} việc cần xem</span></div>
+                <div className="flex items-end justify-between gap-4"><div><h2 id="student-actions-title" className="text-xl font-bold tracking-tight text-[#002941]">Việc cần bạn xử lý</h2><p className="mt-1 text-sm text-slate-600">Kiểm tra trước khi hết hạn để không bỏ lỡ cơ hội.</p></div><span className="rounded-full bg-[#b6dfed] px-3 py-1 text-xs font-bold text-[#002941]">{(studentInterview ? 1 : 0) + (studentInvitation ? 1 : 0)} việc cần xem</span></div>
                 <div className="grid gap-3 md:grid-cols-2">
-                  {studentInterview?.status === 'PROPOSED' && <article className="rounded-xl border border-[#fd6e6e]/40 bg-white p-4 shadow-sm"><div className="flex items-start gap-3"><div className="rounded-lg bg-[#fff0ef] p-2 text-[#c54c4c]"><CalendarDays className="h-5 w-5" /></div><div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-wide text-[#c54c4c]">Cần xác nhận trước T-24h</p><h3 className="mt-1 font-bold text-[#002941]">Lịch phỏng vấn Frontend React/TypeScript</h3><p className="mt-1 text-sm text-slate-600">04/12/2026 · 14:00–14:45 · Google Meet</p><button type="button" className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#002941]">Xem và xác nhận <ChevronRight className="h-4 w-4" /></button></div></div></article>}
-                  {studentInvitation && <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start gap-3"><div className="rounded-lg bg-[#b6dfed] p-2 text-[#002941]"><Briefcase className="h-5 w-5" /></div><div><p className="text-xs font-bold uppercase tracking-wide text-[#002941]">Lời mời đang chờ phản hồi</p><h3 className="mt-1 font-bold text-[#002941]">{positionById.get(studentInvitation.positionId)?.title ?? 'Vị trí OJT'}</h3><p className="mt-1 text-sm text-slate-600">Hạn phản hồi: 05/12/2026</p><button type="button" className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#002941]">Xem lời mời <ChevronRight className="h-4 w-4" /></button></div></div></article>}
+                  {studentInterview && (() => {
+                    const application = applicationById.get(studentInterview.applicationId);
+                    return <article className="rounded-xl border border-[#fd6e6e]/40 bg-white p-4 shadow-sm"><div className="flex items-start gap-3"><div className="rounded-lg bg-[#fff0ef] p-2 text-[#c54c4c]"><CalendarDays className="h-5 w-5" /></div><div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-wide text-[#c54c4c]">Cần xác nhận trước T-24h</p><h3 className="mt-1 font-bold text-[#002941]">Lịch phỏng vấn {positionById.get(studentInterview.positionId)?.title ?? 'vị trí OJT'}</h3><p className="mt-1 text-sm text-slate-600">{formatSlot(studentInterview.startAt, studentInterview.endAt)} · {studentInterview.locationOrLink}</p>{onTriggerAction && application && <button type="button" onClick={() => onTriggerAction({ type: 'CONFIRM_INTERVIEW', interview: studentInterview, application })} className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#002941]">Xem và xác nhận <ChevronRight className="h-4 w-4" /></button>}</div></div></article>;
+                  })()}
+                  {studentInvitation && (() => {
+                    const application = applicationById.get(studentInvitation.applicationId);
+                    const position = positionById.get(studentInvitation.positionId);
+                    return <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start gap-3"><div className="rounded-lg bg-[#b6dfed] p-2 text-[#002941]"><Briefcase className="h-5 w-5" /></div><div><p className="text-xs font-bold uppercase tracking-wide text-[#002941]">Lời mời đang chờ phản hồi</p><h3 className="mt-1 font-bold text-[#002941]">{position?.title ?? 'Vị trí OJT'}</h3><p className="mt-1 text-sm text-slate-600">Hạn phản hồi: {formatServerClock(studentInvitation.expiresAt)}</p>{onTriggerAction && application && <button type="button" onClick={() => onTriggerAction({ type: 'ACCEPT_INVITATION', invitation: studentInvitation, application, position })} className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#002941]">Xem lời mời <ChevronRight className="h-4 w-4" /></button>}</div></div></article>;
+                  })()}
                 </div>
-                {renderApplicationCards ? renderApplicationCards(slotContext) : (<div className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center justify-between"><div><h3 className="font-bold text-[#002941]">Đơn & Lịch của tôi</h3><p className="mt-1 text-sm text-slate-600">{studentApplications.length} nguyện vọng đã gửi trong đợt này.</p></div><FileText className="h-5 w-5 text-[#5b8797]" /></div><div className="mt-4 divide-y divide-slate-100">{studentApplications.map((application) => <div key={application.id} className="flex items-center justify-between gap-3 py-3"><div><p className="text-sm font-semibold text-[#002941]">{application.priority} · {positionById.get(application.positionId)?.title ?? 'Vị trí OJT'}</p><p className="mt-1 text-xs text-slate-500">{positionById.get(application.positionId)?.companyName} · {application.status === 'WAITING' ? 'Đang chờ kích hoạt' : 'Đã tiếp nhận'}</p></div><span className="rounded-full bg-[#eef5f7] px-2.5 py-1 text-xs font-semibold text-[#315b6b]">{application.status}</span></div>)}</div></div>)}
+                {renderApplicationCards ? renderApplicationCards(slotContext) : (<div className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center justify-between"><div><h3 className="font-bold text-[#002941]">Đơn & Lịch của tôi</h3><p className="mt-1 text-sm text-slate-600">{studentApplications.length} nguyện vọng đã gửi trong đợt này.</p></div><FileText className="h-5 w-5 text-[#5b8797]" /></div><div className="mt-4 divide-y divide-slate-100">{studentApplications.map((application) => <div key={application.id} className="flex items-center justify-between gap-3 py-3"><div><p className="text-sm font-semibold text-[#002941]">{'priority' in application ? `${application.priority} · ` : ''}{positionById.get(application.positionId)?.title ?? 'Vị trí OJT'}</p><p className="mt-1 text-xs text-slate-500">{positionById.get(application.positionId)?.companyName} · {application.status === 'WAITING' ? 'Đang chờ kích hoạt' : 'Đã tiếp nhận'}</p></div><span className="rounded-full bg-[#eef5f7] px-2.5 py-1 text-xs font-semibold text-[#315b6b]">{application.status}</span></div>)}</div></div>)}
               </section>
             )}
             {(activeTab === 'sv-find' || !hasSubmitted) && <section aria-labelledby="find-title" className="discovery-workspace space-y-4"><div><h2 id="find-title" className="text-xl font-bold tracking-tight text-[#002941]">Tìm vị trí phù hợp</h2><p className="mt-1 text-sm text-slate-600">Chọn NV1 bắt buộc và NV2 tùy chọn. Bạn chỉ có thể nộp một lần trong đợt.</p></div><PositionFilterBar filters={filters} onFilterChange={setFilters} defaultStudentMajor={activePersona.major} totalResults={positions.length} />{renderPositionGrid ? renderPositionGrid(slotContext) : <StudentPositionGrid positions={positions} onSelect={setSelectedPosition} />}</section>}

@@ -1,7 +1,7 @@
 import type {
   AdminOverviewSummary, OjtPeriod, PositionItem, StudentPeriodStatus, UserRole,
 } from '@shared/contracts/ojt-contract';
-import { CalendarDays, CheckCircle2, Clock3, CircleHelp, Send } from 'lucide-react';
+import { BellRing, CalendarDays, CheckCircle2, Clock3, CircleHelp, Plus, Send, ShieldCheck } from 'lucide-react';
 
 export interface HeroOverviewBannerProps {
   role: UserRole;
@@ -11,6 +11,9 @@ export interface HeroOverviewBannerProps {
   studentCode?: string;
   adminOverview?: AdminOverviewSummary | null;
   positions?: PositionItem[];
+  onAdminAllocate?: () => void;
+  onAdminAnnounce?: () => void;
+  onCompanyCreatePosition?: () => void;
 }
 
 const STUDENT_STATUS_META = {
@@ -44,7 +47,7 @@ function formatDateVi(iso: string): string {
 
 export function HeroOverviewBanner({
   role, period, studentStatus = 'NOT_APPLIED', studentName, studentCode,
-  adminOverview, positions = [],
+  adminOverview, positions = [], onAdminAllocate, onAdminAnnounce, onCompanyCreatePosition,
 }: HeroOverviewBannerProps) {
   const status = STUDENT_STATUS_META[studentStatus];
   const StatusIcon = status.icon;
@@ -71,7 +74,7 @@ export function HeroOverviewBanner({
           <h1>
             {role === 'STUDENT' && `Xin chào${studentName ? `, ${studentName}` : ''}.`}
             {role === 'COMPANY' && 'Không gian doanh nghiệp'}
-            {role === 'ADMIN' && 'Điều phối thực tập OJT'}
+            {role === 'ADMIN' && 'Điều phối thực tập OJT — Nhà trường'}
           </h1>
           {role === 'STUDENT' && studentCode && <p className="overview-identity">{studentCode} · Không gian sinh viên</p>}
           <p className="overview-description">
@@ -80,6 +83,42 @@ export function HeroOverviewBanner({
             {role === 'ADMIN' && 'Theo dõi trạng thái sinh viên, duyệt tin và phân bổ vị trí thực tập.'}
           </p>
         </div>
+        {role === 'ADMIN' && (onAdminAllocate || onAdminAnnounce) && (
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {onAdminAllocate && (
+              <button
+                type="button"
+                onClick={onAdminAllocate}
+                className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#002941] hover:bg-[#EEF5F7]"
+              >
+                <ShieldCheck size={16} aria-hidden="true" />
+                Phân bổ sinh viên
+              </button>
+            )}
+            {onAdminAnnounce && (
+              <button
+                type="button"
+                onClick={onAdminAnnounce}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#B6DFED] px-4 py-2.5 text-sm font-bold text-[#002941] hover:bg-[#a1d4e6]"
+              >
+                <BellRing size={16} aria-hidden="true" />
+                Gửi thông báo SV
+              </button>
+            )}
+          </div>
+        )}
+        {role === 'COMPANY' && onCompanyCreatePosition && (
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={onCompanyCreatePosition}
+              className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#002941] hover:bg-[#EEF5F7]"
+            >
+              <Plus size={16} aria-hidden="true" />
+              Tạo tin tuyển dụng mới
+            </button>
+          </div>
+        )}
         {role === 'STUDENT' && (
           <div className="overview-status">
             <StatusIcon size={22} aria-hidden="true" />

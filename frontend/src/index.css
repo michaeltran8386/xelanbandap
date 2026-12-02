@@ -214,16 +214,25 @@ select:focus-visible {
 
 .workspace-nav {
   display: flex;
-  gap: 28px;
+  gap: 14px;
   align-self: stretch;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.workspace-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .workspace-nav button {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 16px 0;
   border-bottom: 2px solid transparent;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;

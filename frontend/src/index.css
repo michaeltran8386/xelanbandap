@@ -282,6 +282,69 @@ select:focus-visible {
   display: none;
 }
 
+.session-user-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.session-user-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+}
+
+.session-role-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--sky);
+}
+
+.session-user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.session-user-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.session-user-role {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.logout-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.logout-button:hover {
+  background: #eef5f7;
+  border-color: #b8cfd8;
+}
+
 .notification-anchor {
   position: relative;
   flex-shrink: 0;
@@ -879,9 +942,15 @@ select:focus-visible {
     gap: 4px;
   }
 
-  .role-switcher {
+  .role-switcher,
+  .session-user-bar {
     align-self: flex-start;
     margin-top: 12px;
+  }
+
+  .session-user-bar {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .workspace-nav {

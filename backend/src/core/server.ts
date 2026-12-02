@@ -1,5 +1,26 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Router } from 'express';
 import { createApp, type MountedRouter } from './app.ts';
+
+function loadLocalEnvFile(): void {
+  const loadEnv = (
+    process as NodeJS.Process & { loadEnvFile?: (filePath?: string) => void }
+  ).loadEnvFile;
+  if (typeof loadEnv !== 'function') return;
+
+  for (const candidate of [
+    path.resolve(process.cwd(), '.env'),
+    path.resolve(process.cwd(), '../.env'),
+  ]) {
+    if (fs.existsSync(candidate)) {
+      loadEnv(candidate);
+      break;
+    }
+  }
+}
+
+loadLocalEnvFile();
 
 const DEFAULT_PORT = 3001;
 

@@ -1,5 +1,6 @@
 import type {
   AdminOverviewSummary,
+  AuthUser,
   InvitationItem,
   NotificationItem,
   OjtPeriod,
@@ -11,7 +12,21 @@ import type {
   UserRole,
 } from '@shared/contracts/ojt-contract';
 import { INITIAL_OJT_SEED } from '@shared/seed/ojt-seed-data';
-import { Bell, Briefcase, CalendarDays, Check, ChevronRight, Clock3, FileText, MapPin, X } from 'lucide-react';
+import {
+  Bell,
+  Briefcase,
+  Building2,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Clock3,
+  FileText,
+  GraduationCap,
+  LogOut,
+  MapPin,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ojtApiClient, type ApplicationListData, type AuthContext } from '../api/ojt-client';
 import type {
@@ -21,6 +36,7 @@ import type {
 } from '../components/cards/ApplicationStatusCards';
 import { PositionFilterBar } from '../components/filter/PositionFilterBar';
 import { HeroOverviewBanner } from '../components/overview/HeroOverviewBanner';
+import { ROLE_LABELS } from './auth-routing';
 import {
   DEFAULT_PERSONAS,
   RoleSwitcher,
@@ -50,6 +66,8 @@ export interface AppShellSlotContext {
 }
 
 export interface AppShellProps {
+  sessionUser?: AuthUser | null;
+  onLogout?: () => void | Promise<void>;
   renderPositionGrid?: (ctx: AppShellSlotContext) => ReactNode;
   renderApplicationCards?: (ctx: AppShellSlotContext) => ReactNode;
   renderDetailModal?: (ctx: AppShellSlotContext) => ReactNode;
@@ -153,6 +171,8 @@ function PositionDetailModal({ position, state, onClose }: { position: PositionI
 }
 
 export function AppShell({
+  sessionUser,
+  onLogout,
   renderPositionGrid,
   renderApplicationCards,
   renderDetailModal,
@@ -162,7 +182,11 @@ export function AppShell({
   onCompanyCreatePosition,
   onTriggerAction,
 }: AppShellProps) {
-  const [auth, setAuth] = useState<AuthContext>(() => ojtApiClient.getAuthContext());
+  const [auth, setAuth] = useState<AuthContext>(() =>
+    sessionUser
+      ? { role: sessionUser.role, userId: sessionUser.userId }
+      : ojtApiClient.getAuthContext(),
+  );
   const [periods, setPeriods] = useState<OjtPeriod[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState<string>('');
   const [serverTime, setServerTime] = useState<string>(() =>
@@ -191,10 +215,31 @@ export function AppShell({
 
   const notifPresence = useAnimatedPresence(isNotificationOpen, 180);
   const modalPresence = useAnimatedPresence(Boolean(selectedPosition), 200);
-  const [activeTab, setActiveTab] = useState<string>(ROLE_TABS.STUDENT[0].id);
+  const [activeTab, setActiveTab] = useState<string>(
+    () => ROLE_TABS[sessionUser?.role ?? auth.role][0].id,
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null); // mock network state for retry UX
   const isStudent = auth.role === 'STUDENT';
+
+  useEffect(() => {
+    if (!sessionUser) return;
+    const nextAuth: AuthContext = {
+      role: sessionUser.role,
+      userId: sessionUser.userId,
+    };
+    ojtApiClient.setAuthContext(nextAuth);
+    setAuth((prev) =>
+      prev.role === nextAuth.role && prev.userId === nextAuth.userId ? prev : nextAuth,
+    );
+    setActiveTab(ROLE_TABS[sessionUser.role][0].id);
+    setIsNotificationOpen(false);
+    setFilters((prev) => ({
+      ...prev,
+      major: sessionUser.role === 'STUDENT' ? sessionUser.major : undefined,
+      status: undefined,
+    }));
+  }, [sessionUser]);
 
   const positionById = useMemo(
     () => new Map(positions.map((position) => [position.id, position])),
@@ -240,13 +285,22 @@ export function AppShell({
   const currentStudent = useMemo(
     () =>
       auth.role === 'STUDENT'
-        ? INITIAL_OJT_SEED.students.find((s) => s.id === auth.userId) ?? null
+        ? (sessionUser?.role === 'STUDENT' && sessionUser.userId === auth.userId
+            ? sessionUser.studentProfile
+            : undefined) ??
+          INITIAL_OJT_SEED.students.find((s) => s.id === auth.userId) ??
+          null
         : null,
-    [auth],
+    [auth, sessionUser],
   );
 
   const [filters, setFilters] = useState<PositionFilterState>(() => ({
-    major: activePersona.major,
+    major:
+      sessionUser?.role === 'STUDENT'
+        ? sessionUser.major
+        : auth.role === 'STUDENT'
+          ? activePersona.major
+          : undefined,
   }));
 
   const loadWorkspaceData = useCallback(
@@ -364,7 +418,8 @@ export function AppShell({
     positions,
     filters,
     setFilters,
-    defaultStudentMajor: activePersona.major,
+    defaultStudentMajor:
+      sessionUser?.role === 'STUDENT' ? sessionUser.major : activePersona.major,
     applications,
     interviews,
     invitations,
@@ -439,7 +494,38 @@ export function AppShell({
                   : <FileText size={16} aria-hidden="true" />}{tab.label}
             </button>)}
           </nav>
-          <RoleSwitcher value={auth} onChange={handlePersonaChange} />
+          {sessionUser && onLogout ? (
+            <div className="session-user-bar" data-testid="session-user-bar">
+              <div className="session-user-badge">
+                <span className="session-role-icon">
+                  {sessionUser.role === 'STUDENT' ? (
+                    <GraduationCap size={16} aria-hidden="true" />
+                  ) : sessionUser.role === 'COMPANY' ? (
+                    <Building2 size={16} aria-hidden="true" />
+                  ) : (
+                    <ShieldCheck size={16} aria-hidden="true" />
+                  )}
+                </span>
+                <div className="session-user-meta">
+                  <span className="session-user-name">{sessionUser.displayName}</span>
+                  <span className="session-user-role">
+                    {ROLE_LABELS[sessionUser.role]}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void onLogout()}
+                data-testid="logout-button"
+                className="logout-button"
+              >
+                <LogOut size={15} aria-hidden="true" />
+                <span>Đăng xuất</span>
+              </button>
+            </div>
+          ) : (
+            <RoleSwitcher value={auth} onChange={handlePersonaChange} />
+          )}
         </div>
       </header>
 

@@ -687,6 +687,22 @@ export class OjtDatabase {
     });
   }
 
+  private markInvitationExpired(
+    invitation: InvitationItem,
+    application: ApplicationItem,
+    now: Date,
+    nowIso: string,
+  ): void {
+    invitation.status = 'EXPIRED';
+    invitation.respondedAt = null;
+    if (application.status === 'OFFERED') {
+      application.status = 'UNSUCCESSFUL';
+      application.endedAt = nowIso;
+      application.endReason = 'OFFER_EXPIRED';
+      this.evaluateNv2Cascade(invitation.studentId, invitation.periodId, now);
+    }
+  }
+
   /**
    * Atomically locks the target position, verifies slot availability and deadline,
    * creates an ACTIVE placement, voids NV2, and invalidates competing offers if filled (BR-INV-004/009).
@@ -696,7 +712,9 @@ export class OjtDatabase {
     studentId: string,
     now: Date = this.getNow(),
   ): Promise<RespondInvitationData> {
-    return this.runInTransaction(() => {
+    const outcome = await this.runInTransaction<
+      { ok: true; data: RespondInvitationData } | { ok: false; error: AppError }
+    >(() => {
       const nowMs = now.getTime();
       const nowIso = toIsoPlus7(now);
 
@@ -720,15 +738,8 @@ export class OjtDatabase {
       }
 
       if (nowMs >= Date.parse(invitation.expiresAt)) {
-        invitation.status = 'EXPIRED';
-        invitation.respondedAt = null;
-        if (application.status === 'OFFERED') {
-          application.status = 'UNSUCCESSFUL';
-          application.endedAt = nowIso;
-          application.endReason = 'OFFER_EXPIRED';
-          this.evaluateNv2Cascade(studentId, invitation.periodId, now);
-        }
-        throw new AppError(409, 'DEADLINE_PASSED', 'Invitation has expired');
+        this.markInvitationExpired(invitation, application, now, nowIso);
+        return { ok: false, error: new AppError(409, 'DEADLINE_PASSED', 'Invitation has expired') };
       }
 
       const existingPlacement = this.dataset.placements.find(
@@ -807,10 +818,16 @@ export class OjtDatabase {
       }
 
       return {
-        invitation: structuredClone(invitation),
-        placement: structuredClone(placement),
+        ok: true,
+        data: {
+          invitation: structuredClone(invitation),
+          placement: structuredClone(placement),
+        },
       };
     });
+
+    if (!outcome.ok) throw outcome.error;
+    return outcome.data;
   }
 
   // ==========================================================================
@@ -878,7 +895,8 @@ export class OjtDatabase {
   public getPositionById(id: string, auth: AuthContext): PositionItem {
     const pos = this.requirePosition(id);
     if (auth.role === 'STUDENT' && pos.status !== 'OPEN') {
-      throw new AppError(403, 'FORBIDDEN', 'Students may only view OPEN positions');
+      // Return 404 instead of 403 so non-OPEN position IDs are indistinguishable from missing ones.
+      throw new AppError(404, 'NOT_FOUND', `Position ${id} not found`);
     }
     if (auth.role === 'COMPANY' && pos.companyId !== auth.userId) {
       throw new AppError(403, 'FORBIDDEN', 'Cannot view another company position');
@@ -1767,7 +1785,9 @@ export class OjtDatabase {
       return this.acceptInvitationAtomic(invitationId, auth.userId);
     }
 
-    return this.runInTransaction(() => {
+    const outcome = await this.runInTransaction<
+      { ok: true; data: RespondInvitationData } | { ok: false; error: AppError }
+    >(() => {
       const now = this.getNow();
       const nowMs = now.getTime();
       const nowIso = toIsoPlus7(now);
@@ -1782,12 +1802,8 @@ export class OjtDatabase {
           throw new AppError(409, 'CONFLICT_INVALID_TRANSITION', `Invitation is already ${inv.status}`);
         }
         if (nowMs >= Date.parse(inv.expiresAt)) {
-          inv.status = 'EXPIRED';
-          app.status = 'UNSUCCESSFUL';
-          app.endedAt = nowIso;
-          app.endReason = 'OFFER_EXPIRED';
-          this.evaluateNv2Cascade(inv.studentId, inv.periodId, now);
-          throw new AppError(409, 'DEADLINE_PASSED', 'Invitation has expired');
+          this.markInvitationExpired(inv, app, now, nowIso);
+          return { ok: false, error: new AppError(409, 'DEADLINE_PASSED', 'Invitation has expired') };
         }
 
         inv.status = 'DECLINED';
@@ -1807,7 +1823,7 @@ export class OjtDatabase {
           nowIso,
         );
         this.evaluateNv2Cascade(inv.studentId, inv.periodId, now);
-        return { invitation: structuredClone(inv), placement: null };
+        return { ok: true, data: { invitation: structuredClone(inv), placement: null } };
       }
 
       if (auth.role !== 'COMPANY' || inv.companyId !== auth.userId) {
@@ -1835,7 +1851,7 @@ export class OjtDatabase {
           nowIso,
         );
         this.evaluateNv2Cascade(inv.studentId, inv.periodId, now);
-        return { invitation: structuredClone(inv), placement: null };
+        return { ok: true, data: { invitation: structuredClone(inv), placement: null } };
       }
 
       if (payload.action === 'EXTEND') {
@@ -1862,11 +1878,14 @@ export class OjtDatabase {
           `Hạn phản hồi lời mời được gia hạn tới ${payload.newExpiresAt}.`,
           nowIso,
         );
-        return { invitation: structuredClone(inv), placement: null };
+        return { ok: true, data: { invitation: structuredClone(inv), placement: null } };
       }
 
       throw new AppError(400, 'BAD_REQUEST', 'Unsupported invitation action');
     });
+
+    if (!outcome.ok) throw outcome.error;
+    return outcome.data;
   }
 
   public getAdminOverview(periodId: string): AdminOverviewSummary {

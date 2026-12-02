@@ -1,13 +1,15 @@
 import type {
   ApplicationPriority,
+  LoginResponseData,
   PositionItem,
   StudentProfile,
   StudentProfileSnapshot,
 } from '@shared/contracts/ojt-contract';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ojtApiClient } from '../api/ojt-client';
 import { AdminWorkspace } from '../components/admin/AdminWorkspace';
 import type { AdminTabId } from '../components/admin/admin-helpers';
+import { LoginPage } from '../components/auth/LoginPage';
 import { ApplicationStatusCards } from '../components/cards/ApplicationStatusCards';
 import { PositionCardGrid } from '../components/cards/PositionCardGrid';
 import { CompanyWorkspace, type CompanyTabId } from '../components/company/CompanyWorkspace';
@@ -15,6 +17,13 @@ import { PositionDetailModal } from '../components/modal/PositionDetailModal';
 import { WorkflowActionModal, type WorkflowAction } from '../components/modal/WorkflowActionModal';
 import { StudentWorkspace, type StudentTabId } from '../components/student/StudentWorkspace';
 import { AppShell, type AppShellSlotContext } from './AppShell';
+import {
+  getBrowserPathname,
+  LOGIN_PATH,
+  navigateToPath,
+  resolveAuthorizedPath,
+  ROLE_HOME_PATH,
+} from './auth-routing';
 
 const ADMIN_TAB_SET = new Set<AdminTabId>([
   'admin-overview',
@@ -67,10 +76,60 @@ function toSnapshot(student: StudentProfile, capturedAt: string): StudentProfile
  * so every role can drive the real API end to end.
  */
 export function OjtWorkspace() {
+  const [session, setSession] = useState<LoginResponseData | null>(() =>
+    ojtApiClient.getSession(),
+  );
+  const [currentPath, setCurrentPath] = useState<string>(() => getBrowserPathname());
   const [action, setAction] = useState<WorkflowAction | null>(null);
   const [detail, setDetail] = useState<PositionItem | null>(null);
   const [selection, setSelection] = useState<PreferenceSelection | null>(null);
   const [companyFormNonce, setCompanyFormNonce] = useState(0);
+
+  useEffect(() => {
+    return ojtApiClient.subscribeSession((nextSession) => {
+      setSession(nextSession);
+    });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setCurrentPath(getBrowserPathname());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    const targetPath = resolveAuthorizedPath(currentPath, session?.user.role ?? null);
+    if (currentPath !== targetPath) {
+      navigateToPath(targetPath, true);
+      setCurrentPath(targetPath);
+    }
+  }, [currentPath, session]);
+
+  const handleLoginSuccess = (loginData: LoginResponseData) => {
+    const targetPath = ROLE_HOME_PATH[loginData.user.role];
+    setSession(loginData);
+    setSelection(null);
+    setAction(null);
+    setDetail(null);
+    navigateToPath(targetPath);
+    setCurrentPath(targetPath);
+  };
+
+  const handleLogout = async () => {
+    await ojtApiClient.logout();
+    setSelection(null);
+    setAction(null);
+    setDetail(null);
+    setSession(null);
+    navigateToPath(LOGIN_PATH);
+    setCurrentPath(LOGIN_PATH);
+  };
+
+  if (!session) {
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+  }
 
   const selectionFor = (ctx: AppShellSlotContext) =>
     selection && selection.studentId === ctx.auth.userId ? selection : null;
@@ -149,6 +208,8 @@ export function OjtWorkspace() {
 
   return (
     <AppShell
+      sessionUser={session.user}
+      onLogout={handleLogout}
       onTriggerAction={setAction}
       onCompanyCreatePosition={() => setCompanyFormNonce((prev) => prev + 1)}
       renderAdminWorkspace={(ctx) => (

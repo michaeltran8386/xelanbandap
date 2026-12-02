@@ -4,10 +4,17 @@ import {
   AdminOverviewSummarySchema,
   ApiErrorResponseSchema,
   ApplicationItemSchema,
+  AuthSessionDataSchema,
   CompanyApplicationItemSchema,
   CompanyApplicationListDataSchema,
   createApiSuccessSchema,
+  GoogleCompleteOnboardingPayloadSchema,
+  GoogleLoginPayloadSchema,
+  GoogleLoginResponseDataSchema,
   InterviewItemSchema,
+  LoginPayloadSchema,
+  LoginResponseDataSchema,
+  LogoutResponseDataSchema,
   NotificationItemSchema,
   OjtPeriodSchema,
   PlacementItemSchema,
@@ -18,6 +25,8 @@ import {
   UpdateInterviewDataSchema,
   type AdminApplicationListData,
   type AdminOverviewSummary,
+  type AuthSessionData,
+  type AuthUser,
   type CompanyApplicationItem,
   type CompanyApplicationListData,
   type RespondInvitationData,
@@ -32,8 +41,13 @@ import {
   type CancelPlacementPayload,
   type CreateOrUpdatePositionPayload,
   type DecideApplicationPayload,
+  type GoogleCompleteOnboardingPayload,
+  type GoogleLoginPayload,
+  type GoogleLoginResponseData,
   type InterviewItem,
   type InvitationItem,
+  type LoginPayload,
+  type LoginResponseData,
   type NotificationItem,
   type OjtPeriod,
   type OjtSeedDataset,
@@ -49,6 +63,7 @@ import {
   type UpdateInterviewPayload,
   type UserRole,
 } from '@shared/contracts/ojt-contract';
+import { authenticateSeedAccount } from '@shared/seed/ojt-auth-accounts';
 import { createFreshSeedClone } from '@shared/seed/ojt-seed-data';
 
 export interface AuthContext {
@@ -106,6 +121,37 @@ const DEFAULT_AUTH: AuthContext = {
   userId: 'SV_SE170001',
 };
 
+const AUTH_STORAGE_KEY = 'ojt_auth_session_v1';
+
+function readStoredSession(): LoginResponseData | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = LoginResponseDataSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) {
+      window.localStorage.removeItem(AUTH_STORAGE_KEY);
+      return null;
+    }
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredSession(session: LoginResponseData | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!session) {
+      window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // Ignore storage quota or sandbox errors
+  }
+}
+
 function nowIsoPlus7(): string {
   return new Date().toISOString().replace('Z', '+07:00');
 }
@@ -126,12 +172,20 @@ export class OjtApiClient {
   private readonly baseUrl: string;
   private readonly preferMock: boolean;
   private auth: AuthContext;
+  private session: LoginResponseData | null;
+  private sessionListeners = new Set<(session: LoginResponseData | null) => void>();
   private mockStore: OjtSeedDataset;
 
   constructor(options: OjtApiClientOptions = {}) {
     this.baseUrl = options.baseUrl ?? '/api';
     this.preferMock = options.preferMock ?? true;
-    this.auth = options.initialAuth ?? { ...DEFAULT_AUTH };
+    const stored = options.initialAuth ? null : readStoredSession();
+    this.session = stored;
+    this.auth = options.initialAuth
+      ? { ...options.initialAuth }
+      : stored
+        ? { role: stored.user.role, userId: stored.user.userId }
+        : { ...DEFAULT_AUTH };
     this.mockStore = createFreshSeedClone();
   }
 
@@ -141,6 +195,170 @@ export class OjtApiClient {
 
   public setAuthContext(next: AuthContext): void {
     this.auth = { ...next };
+  }
+
+  public getSession(): LoginResponseData | null {
+    return this.session ? structuredClone(this.session) : null;
+  }
+
+  public getSessionUser(): AuthUser | null {
+    return this.session ? structuredClone(this.session.user) : null;
+  }
+
+  public subscribeSession(listener: (session: LoginResponseData | null) => void): () => void {
+    this.sessionListeners.add(listener);
+    return () => {
+      this.sessionListeners.delete(listener);
+    };
+  }
+
+  private applySession(next: LoginResponseData | null): void {
+    this.session = next ? structuredClone(next) : null;
+    writeStoredSession(this.session);
+    this.auth = next
+      ? { role: next.user.role, userId: next.user.userId }
+      : { ...DEFAULT_AUTH };
+    for (const listener of this.sessionListeners) {
+      listener(this.getSession());
+    }
+  }
+
+  public async login(payload: LoginPayload): Promise<ApiSuccessResponse<LoginResponseData>> {
+    const parsed = LoginPayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0]?.message ?? 'Thông tin đăng nhập không hợp lệ';
+      throw new OjtClientError(makeErrorResponse('VALIDATION_ERROR', firstIssue), 400);
+    }
+
+    const res = await this.request(
+      '/auth/login',
+      { method: 'POST', body: JSON.stringify(parsed.data) },
+      LoginResponseDataSchema,
+      () => {
+        const authResult = authenticateSeedAccount(
+          parsed.data.email,
+          parsed.data.password,
+        );
+        if (!authResult.ok) {
+          if (authResult.reason === 'ACCOUNT_LOCKED') {
+            throw new OjtClientError(
+              makeErrorResponse('FORBIDDEN', 'Tài khoản đã bị khóa, liên hệ Nhà trường'),
+              403,
+            );
+          }
+          throw new OjtClientError(
+            makeErrorResponse('UNAUTHORIZED', 'Email hoặc mật khẩu không đúng'),
+            401,
+          );
+        }
+        const studentProfile =
+          authResult.user.role === 'STUDENT'
+            ? this.mockStore.students.find((s) => s.id === authResult.user.userId)
+            : undefined;
+        return {
+          token: `mock-token-${authResult.user.userId}-${Date.now()}`,
+          user: studentProfile ? { ...authResult.user, studentProfile } : authResult.user,
+        };
+      },
+      { skipAuthHeaders: true },
+    );
+
+    this.applySession(res.data);
+    return res;
+  }
+
+  public async loginWithGoogle(
+    payload: GoogleLoginPayload,
+  ): Promise<ApiSuccessResponse<GoogleLoginResponseData>> {
+    const parsed = GoogleLoginPayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0]?.message ?? 'Thông tin Google không hợp lệ';
+      throw new OjtClientError(makeErrorResponse('VALIDATION_ERROR', firstIssue), 400);
+    }
+
+    const res = await this.request(
+      '/auth/google',
+      { method: 'POST', body: JSON.stringify(parsed.data) },
+      GoogleLoginResponseDataSchema,
+      () => {
+        throw new OjtClientError(
+          makeErrorResponse(
+            'BAD_REQUEST',
+            'Đăng nhập Google thật yêu cầu kết nối Backend (đặt VITE_USE_MOCK_API=false)',
+          ),
+          400,
+        );
+      },
+      { skipAuthHeaders: true },
+    );
+
+    if (res.data.status === 'AUTHENTICATED') {
+      this.applySession({ token: res.data.token, user: res.data.user });
+    }
+    return res;
+  }
+
+  public async completeGoogleOnboarding(
+    payload: GoogleCompleteOnboardingPayload,
+  ): Promise<ApiSuccessResponse<LoginResponseData>> {
+    const parsed = GoogleCompleteOnboardingPayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0]?.message ?? 'Mã số sinh viên không hợp lệ';
+      throw new OjtClientError(makeErrorResponse('VALIDATION_ERROR', firstIssue), 400);
+    }
+
+    const res = await this.request(
+      '/auth/google/complete',
+      { method: 'POST', body: JSON.stringify(parsed.data) },
+      LoginResponseDataSchema,
+      () => {
+        throw new OjtClientError(
+          makeErrorResponse(
+            'BAD_REQUEST',
+            'Đăng nhập Google thật yêu cầu kết nối Backend (đặt VITE_USE_MOCK_API=false)',
+          ),
+          400,
+        );
+      },
+      { skipAuthHeaders: true },
+    );
+
+    this.applySession(res.data);
+    return res;
+  }
+
+  public async getCurrentSessionUser(): Promise<ApiSuccessResponse<AuthSessionData>> {
+    return this.request(
+      '/auth/me',
+      { method: 'GET' },
+      AuthSessionDataSchema,
+      () => {
+        if (!this.session) {
+          throw new OjtClientError(
+            makeErrorResponse('UNAUTHORIZED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn'),
+            401,
+          );
+        }
+        return { user: structuredClone(this.session.user) };
+      },
+    );
+  }
+
+  public async logout(): Promise<void> {
+    const hasRemoteToken = !this.preferMock && Boolean(this.session?.token);
+    if (hasRemoteToken) {
+      try {
+        await this.request(
+          '/auth/logout',
+          { method: 'POST' },
+          LogoutResponseDataSchema,
+          () => ({ loggedOut: true as const }),
+        );
+      } catch {
+        // Ignore server errors on logout so local session is always cleared.
+      }
+    }
+    this.applySession(null);
   }
 
   public resetMockSeed(): void {
@@ -156,6 +374,7 @@ export class OjtApiClient {
     init: RequestInit,
     dataSchema: z.ZodType<T>,
     mockHandler: () => T,
+    requestOptions: { skipAuthHeaders?: boolean } = {},
   ): Promise<ApiSuccessResponse<T>> {
     if (this.preferMock) {
       return {
@@ -167,8 +386,14 @@ export class OjtApiClient {
 
     const headers = new Headers(init.headers);
     headers.set('Content-Type', 'application/json');
-    headers.set('x-user-role', this.auth.role);
-    headers.set('x-user-id', this.auth.userId);
+    if (!requestOptions.skipAuthHeaders) {
+      if (this.session?.token) {
+        headers.set('Authorization', `Bearer ${this.session.token}`);
+      } else {
+        headers.set('x-user-role', this.auth.role);
+        headers.set('x-user-id', this.auth.userId);
+      }
+    }
 
     let res: Response;
     try {
@@ -186,6 +411,9 @@ export class OjtApiClient {
 
     const json: unknown = await res.json().catch(() => null);
     if (!res.ok) {
+      if (res.status === 401 && !requestOptions.skipAuthHeaders && this.session) {
+        this.applySession(null);
+      }
       const parsedError = ApiErrorResponseSchema.safeParse(json);
       if (parsedError.success) {
         throw new OjtClientError(parsedError.data, res.status);

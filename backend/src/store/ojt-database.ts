@@ -186,6 +186,59 @@ export class OjtDatabase {
     return structuredClone(this.dataset);
   }
 
+  public findStudentById(studentId: string): StudentProfile | undefined {
+    const found = this.dataset.students.find((s) => s.id === studentId);
+    return found ? structuredClone(found) : undefined;
+  }
+
+  public findStudentByCodeOrEmail(
+    studentCode: string,
+    email: string,
+  ): StudentProfile | undefined {
+    const normalizedCode = studentCode.trim().toUpperCase();
+    const normalizedEmail = email.trim().toLowerCase();
+    const found = this.dataset.students.find(
+      (s) =>
+        (normalizedCode && s.studentCode.toUpperCase() === normalizedCode) ||
+        (normalizedEmail && s.email.toLowerCase() === normalizedEmail),
+    );
+    return found ? structuredClone(found) : undefined;
+  }
+
+  public async registerGoogleStudent(profile: StudentProfile): Promise<StudentProfile> {
+    return this.runInTransaction(() => {
+      const normalizedCode = profile.studentCode.trim().toUpperCase();
+      const normalizedEmail = profile.email.trim().toLowerCase();
+      const duplicateCode = this.dataset.students.some(
+        (s) => s.studentCode.toUpperCase() === normalizedCode || s.id === profile.id,
+      );
+      if (duplicateCode) {
+        throw new AppError(
+          409,
+          'CONFLICT_DUPLICATE_SUBMISSION',
+          'Mã số sinh viên đã tồn tại trong hệ thống',
+        );
+      }
+      const duplicateEmail = this.dataset.students.some(
+        (s) => s.email.toLowerCase() === normalizedEmail,
+      );
+      if (duplicateEmail) {
+        throw new AppError(
+          409,
+          'CONFLICT_DUPLICATE_SUBMISSION',
+          'Email sinh viên đã được sử dụng',
+        );
+      }
+      const stored: StudentProfile = {
+        ...structuredClone(profile),
+        studentCode: normalizedCode,
+        email: normalizedEmail,
+      };
+      this.dataset.students.push(stored);
+      return structuredClone(stored);
+    });
+  }
+
   public updateStudentProfileForTest(
     studentId: string,
     patch: Partial<Omit<StudentProfile, 'id'>>,

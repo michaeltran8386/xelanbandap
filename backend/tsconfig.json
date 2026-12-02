@@ -26,6 +26,7 @@
   "include": [
     "src/**/*.ts",
     "../shared/contracts/ojt-contract.ts",
-    "../shared/seed/ojt-seed-data.ts"
+    "../shared/seed/ojt-seed-data.ts",
+    "../shared/seed/ojt-auth-accounts.ts"
   ]
 }

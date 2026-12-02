@@ -596,3 +596,85 @@ export const OjtSeedDatasetSchema = z.strictObject({
   notifications: z.array(NotificationItemSchema),
 });
 export type OjtSeedDataset = z.infer<typeof OjtSeedDatasetSchema>;
+
+// ============================================================================
+// 6. Authentication Contracts
+// ============================================================================
+
+export const LoginPayloadSchema = z.strictObject({
+  email: z.string().trim().min(1, 'Vui lòng nhập email').email('Email không đúng định dạng'),
+  password: z.string().min(1, 'Vui lòng nhập mật khẩu'),
+});
+export type LoginPayload = z.infer<typeof LoginPayloadSchema>;
+
+export const AuthUserSchema = z.strictObject({
+  userId: z.string().min(1),
+  role: UserRoleSchema,
+  displayName: z.string().min(1),
+  email: z.string().email(),
+  subtitle: z.string().optional(),
+  major: MajorCodeSchema.optional(),
+  studentProfile: StudentProfileSchema.optional(),
+});
+export type AuthUser = z.infer<typeof AuthUserSchema>;
+
+export const LoginResponseDataSchema = z.strictObject({
+  token: z.string().min(1),
+  user: AuthUserSchema,
+});
+export type LoginResponseData = z.infer<typeof LoginResponseDataSchema>;
+
+export const GoogleLoginPayloadSchema = z
+  .strictObject({
+    idToken: z.string().min(1).optional(),
+    accessToken: z.string().min(1).optional(),
+  })
+  .refine(
+    (data) => Boolean(data.idToken || data.accessToken),
+    'Thiếu mã xác thực Google (idToken hoặc accessToken)',
+  );
+export type GoogleLoginPayload = z.infer<typeof GoogleLoginPayloadSchema>;
+
+export const GoogleCompleteOnboardingPayloadSchema = z.strictObject({
+  pendingToken: z.string().min(1),
+  studentCode: z
+    .string()
+    .trim()
+    .min(4, 'Mã số sinh viên cần tối thiểu 4 ký tự')
+    .max(20, 'Mã số sinh viên tối đa 20 ký tự')
+    .regex(/^[A-Za-z0-9_-]+$/, 'Mã số sinh viên chỉ gồm chữ cái và chữ số'),
+  major: MajorCodeSchema.optional(),
+});
+export type GoogleCompleteOnboardingPayload = z.infer<
+  typeof GoogleCompleteOnboardingPayloadSchema
+>;
+
+export const GooglePendingProfileSchema = z.strictObject({
+  email: z.string().email(),
+  fullName: z.string().min(1),
+});
+export type GooglePendingProfile = z.infer<typeof GooglePendingProfileSchema>;
+
+export const GoogleLoginResponseDataSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    status: z.literal('AUTHENTICATED'),
+    token: z.string().min(1),
+    user: AuthUserSchema,
+  }),
+  z.strictObject({
+    status: z.literal('NEEDS_STUDENT_CODE'),
+    pendingToken: z.string().min(1),
+    googleProfile: GooglePendingProfileSchema,
+  }),
+]);
+export type GoogleLoginResponseData = z.infer<typeof GoogleLoginResponseDataSchema>;
+
+export const AuthSessionDataSchema = z.strictObject({
+  user: AuthUserSchema,
+});
+export type AuthSessionData = z.infer<typeof AuthSessionDataSchema>;
+
+export const LogoutResponseDataSchema = z.strictObject({
+  loggedOut: z.literal(true),
+});
+export type LogoutResponseData = z.infer<typeof LogoutResponseDataSchema>;

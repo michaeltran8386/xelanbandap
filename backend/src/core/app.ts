@@ -13,6 +13,7 @@ import {
   advanceServerTime,
   runTimeLifecycleSweep,
 } from '../services/time-lifecycle.service.ts';
+import { createAuthRouter } from '../routes/auth.routes.ts';
 import { OjtDatabase, ojtStore } from '../store/ojt-database.ts';
 
 export interface MountedRouter {
@@ -48,13 +49,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const lifecycleSweepMiddleware: RequestHandler = async (req, _res, next) => {
     if (
       MUTATING_METHODS.has(req.method) &&
-      req.path !== '/api/system/advance-time'
+      req.path !== '/api/system/advance-time' &&
+      !req.path.startsWith('/api/auth/')
     ) {
       await runTimeLifecycleSweep(store.getNow(), store);
     }
     next();
   };
   app.use(lifecycleSweepMiddleware);
+
+  // Public authentication endpoints
+  app.use('/api', createAuthRouter({ store }));
 
   // Public health check
   app.get('/api/health', (_req, res) => {

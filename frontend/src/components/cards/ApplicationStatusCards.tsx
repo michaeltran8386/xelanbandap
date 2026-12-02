@@ -40,6 +40,7 @@ export type StatusCardWorkflowTrigger =
   | { type: 'ACCEPT_INVITATION'; invitation: InvitationItem; application: AnyApplicationRecord; position?: PositionItem }
   | { type: 'DECLINE_INVITATION'; invitation: InvitationItem; application: AnyApplicationRecord }
   | { type: 'PROPOSE_INTERVIEW'; application: AnyApplicationRecord; position?: PositionItem }
+  | { type: 'COMPANY_RESCHEDULE'; interview: AnyInterviewRecord; application: AnyApplicationRecord }
   | { type: 'RECORD_INTERVIEW_RESULT'; interview: AnyInterviewRecord; application: AnyApplicationRecord }
   | { type: 'SEND_INVITATION'; application: AnyApplicationRecord; position?: PositionItem }
   | { type: 'REJECT_APPLICATION'; application: AnyApplicationRecord }
@@ -54,6 +55,7 @@ export interface ApplicationStatusCardsProps {
   invitations?: ReadonlyArray<InvitationItem>;
   placements?: ReadonlyArray<PlacementItem>;
   selectedPositionId?: string;
+  serverNow?: string;
   onTriggerAction?: (trigger: StatusCardWorkflowTrigger) => void;
 }
 
@@ -112,6 +114,8 @@ const END_REASON_LABELS: Record<ApplicationEndReason, string> = {
   NV2_POSITION_FILLED: 'Vị trí Nguyện vọng 2 đã đủ chỉ tiêu',
   NV2_POSITION_CANCELLED: 'Vị trí Nguyện vọng 2 đã bị hủy',
 };
+
+const INTERVIEW_RESCHEDULE_LEAD_MS = 24 * 60 * 60 * 1000;
 
 const INTERVIEW_STATUS_LABELS: Record<InterviewStatus, string> = {
   PROPOSED: 'Đề xuất mới (chờ xác nhận)',
@@ -283,8 +287,10 @@ export function ApplicationStatusCards({
   invitations = [],
   placements = [],
   selectedPositionId,
+  serverNow,
   onTriggerAction,
 }: ApplicationStatusCardsProps) {
+  const nowMs = serverNow === undefined ? undefined : Date.parse(serverNow);
   const positionById = new Map(positions.map((p) => [p.id, p]));
   const interviewByAppId = new Map<string, AnyInterviewRecord>();
   for (const iv of interviews) {
@@ -303,10 +309,18 @@ export function ApplicationStatusCards({
   if (viewerRole === 'STUDENT') {
     const studentApps = applications
       .filter(hasPriorityField)
-      .slice()
-      .sort((a, b) => (a.priority === 'NV1' && b.priority === 'NV2' ? -1 : 1));
+      .sort((a, b) => a.priority.localeCompare(b.priority));
+
+    const activePlacement = placements.find((placement) => placement.status === 'ACTIVE');
+    const placementSummary = activePlacement && (
+      <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
+        <strong>Đã xác nhận vị trí:</strong> {positionById.get(activePlacement.positionId)?.title ?? activePlacement.positionId}
+        {' · '}{activePlacement.source === 'SCHOOL_ALLOCATION' ? 'Trường phân bổ' : 'Lời mời doanh nghiệp'}
+      </p>
+    );
 
     if (studentApps.length === 0) {
+      if (placementSummary) return placementSummary;
       return (
         <section
           aria-label="Đơn & Lịch của tôi"
@@ -347,17 +361,24 @@ export function ApplicationStatusCards({
           </span>
         </div>
 
+        {placementSummary}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {studentApps.map((app) => {
             const pos = positionById.get(app.positionId);
             const interview = interviewByAppId.get(app.id);
             const invitation = invitationByAppId.get(app.id);
             const statusMeta = APPLICATION_STATUS_META[app.status];
-            const timelineSteps = buildStudentTimelineSteps(
-              app,
-              interview,
-              invitation,
-            );
+            const timelineSteps = buildStudentTimelineSteps(app, interview, invitation);
+            const proposedInterview = interview?.status === 'PROPOSED' &&
+              (nowMs === undefined || nowMs < Date.parse(interview.startAt))
+              ? interview
+              : undefined;
+            const canRequestReschedule = proposedInterview && proposedInterview.rescheduleCount < 1 &&
+              (nowMs === undefined || nowMs < Date.parse(proposedInterview.startAt) - INTERVIEW_RESCHEDULE_LEAD_MS);
+            const pendingInvitation = invitation?.status === 'PENDING' &&
+              (nowMs === undefined || nowMs < Date.parse(invitation.expiresAt))
+              ? invitation
+              : undefined;
 
             return (
               <article
@@ -463,24 +484,23 @@ export function ApplicationStatusCards({
                 </div>
 
                 {/* Contextual Student Actions for Proposed Interview or Pending Invitation (NO edit/withdraw!) */}
-                {(interview?.status === 'PROPOSED' ||
-                  invitation?.status === 'PENDING') && (
+                {onTriggerAction && (proposedInterview || pendingInvitation) && (
                   <div className="mt-4 space-y-2 border-t border-[#edf2f4] pt-3">
-                    {interview?.status === 'PROPOSED' && (
+                    {proposedInterview && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#fff4f3] p-2.5 text-xs">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-[#7c2828]">
                           <CalendarClock size={14} aria-hidden="true" />
-                          Ca phỏng vấn chờ xác nhận trước T-24h
+                          Xác nhận lịch trước {formatDateTimeVi(proposedInterview.startAt)}
                         </span>
                         <div className="flex gap-2">
-                          {interview.rescheduleCount < 1 && (
+                          {canRequestReschedule && (
                             <button
                               type="button"
                               data-testid={`btn-reschedule-${app.id}`}
                               onClick={() =>
-                                onTriggerAction?.({
+                                onTriggerAction({
                                   type: 'REQUEST_RESCHEDULE',
-                                  interview,
+                                  interview: proposedInterview,
                                   application: app,
                                 })
                               }
@@ -493,9 +513,9 @@ export function ApplicationStatusCards({
                             type="button"
                             data-testid={`btn-confirm-interview-${app.id}`}
                             onClick={() =>
-                              onTriggerAction?.({
+                              onTriggerAction({
                                 type: 'CONFIRM_INTERVIEW',
-                                interview,
+                                interview: proposedInterview,
                                 application: app,
                               })
                             }
@@ -507,20 +527,20 @@ export function ApplicationStatusCards({
                       </div>
                     )}
 
-                    {invitation?.status === 'PENDING' && (
+                    {pendingInvitation && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#e8f5f9] p-2.5 text-xs">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-[#002941]">
                           <MailCheck size={14} aria-hidden="true" />
-                          Lời mời chờ phản hồi trước {formatDateTimeVi(invitation.expiresAt)}
+                          Lời mời chờ phản hồi trước {formatDateTimeVi(pendingInvitation.expiresAt)}
                         </span>
                         <div className="flex gap-2">
                           <button
                             type="button"
                             data-testid={`btn-decline-invitation-${app.id}`}
                             onClick={() =>
-                              onTriggerAction?.({
+                              onTriggerAction({
                                 type: 'DECLINE_INVITATION',
-                                invitation,
+                                invitation: pendingInvitation,
                                 application: app,
                               })
                             }
@@ -532,9 +552,9 @@ export function ApplicationStatusCards({
                             type="button"
                             data-testid={`btn-accept-invitation-${app.id}`}
                             onClick={() =>
-                              onTriggerAction?.({
+                              onTriggerAction({
                                 type: 'ACCEPT_INVITATION',
-                                invitation,
+                                invitation: pendingInvitation,
                                 application: app,
                                 position: pos,
                               })
@@ -564,11 +584,10 @@ export function ApplicationStatusCards({
     : positions;
 
   // AC-APP-11 & BR-APP-010: Company NEVER sees WAITING NV2 applications or their count
-  const visibleApplications = applications.filter((app) => {
-    if (selectedPositionId && app.positionId !== selectedPositionId) return false;
-    if (viewerRole === 'COMPANY' && app.status === 'WAITING') return false;
-    return true;
-  });
+  const visibleApplications = applications
+    .filter((app) => (!selectedPositionId || app.positionId === selectedPositionId) &&
+      (viewerRole !== 'COMPANY' || app.status !== 'WAITING'))
+    .sort((a, b) => Date.parse(b.activatedAt ?? b.submittedAt) - Date.parse(a.activatedAt ?? a.submittedAt));
 
   const scopedPositionIds = new Set(scopedPositions.map((p) => p.id));
   const totalQuota = scopedPositions.reduce((sum, p) => sum + (p.quota ?? 0), 0);
@@ -579,7 +598,8 @@ export function ApplicationStatusCards({
   const totalPendingOffers = invitations.filter(
     (inv) =>
       inv.status === 'PENDING' &&
-      (scopedPositions.length === 0 || scopedPositionIds.has(inv.positionId)),
+      (nowMs === undefined || nowMs < Date.parse(inv.expiresAt)) &&
+      scopedPositionIds.has(inv.positionId),
   ).length;
   const totalRemaining = Math.max(0, totalQuota - totalConfirmed);
 
@@ -637,7 +657,7 @@ export function ApplicationStatusCards({
             role="status"
             className="rounded-xl border border-[#dce7ec] bg-white p-6 text-center text-sm text-[#506b79]"
           >
-            Chưa có hồ sơ ứng tuyển đang hoạt động cho vị trí này.
+            Chưa có hồ sơ ứng tuyển.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -646,8 +666,9 @@ export function ApplicationStatusCards({
               const interview = interviewByAppId.get(app.id);
               const invitation = invitationByAppId.get(app.id);
               const statusMeta = APPLICATION_STATUS_META[app.status];
-              const internalNote =
-                'internalNote' in app ? app.internalNote : undefined;
+              const internalNote = 'internalNote' in app ? app.internalNote : undefined;
+              const canSendInvitation = !invitation && (app.status === 'SUBMITTED' || app.status === 'PASSED') &&
+                (!pos || (pos.status !== 'CANCELLED' && pos.status !== 'FILLED' && pos.activePlacementsCount < (pos.quota ?? 0)));
 
               return (
                 <article
@@ -706,6 +727,13 @@ export function ApplicationStatusCards({
                       </p>
                     )}
 
+                    {invitation && (
+                      <p className="mt-2.5 text-xs text-[#334e5c]">
+                        <strong>Lời mời:</strong> {INVITATION_STATUS_LABELS[invitation.status]}
+                        {' · Hạn phản hồi: '}{formatDateTimeVi(invitation.expiresAt)}
+                      </p>
+                    )}
+
                     {internalNote && (
                       <p className="mt-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
                         <strong>Ghi chú nội bộ:</strong> {internalNote}
@@ -715,7 +743,7 @@ export function ApplicationStatusCards({
 
                   {viewerRole === 'COMPANY' && onTriggerAction && (
                     <div className="mt-4 flex flex-wrap gap-2 border-t border-[#edf2f4] pt-3 text-xs">
-                      {app.status === 'SUBMITTED' && (
+                      {app.status === 'SUBMITTED' && pos?.status !== 'CANCELLED' && (
                         <button
                           type="button"
                           onClick={() =>
@@ -730,7 +758,16 @@ export function ApplicationStatusCards({
                           Đề xuất PV
                         </button>
                       )}
-                      {interview?.status === 'CONFIRMED' && (
+                      {interview?.status === 'RESCHEDULE_REQUESTED' && (nowMs === undefined || nowMs < Date.parse(interview.startAt)) && (
+                        <button
+                          type="button"
+                          onClick={() => onTriggerAction({ type: 'COMPANY_RESCHEDULE', interview, application: app })}
+                          className="rounded-lg border border-[#002941] px-2.5 py-1.5 font-bold text-[#002941] hover:bg-[#eef5f7]"
+                        >
+                          Xử lý đề nghị đổi ca
+                        </button>
+                      )}
+                      {interview?.status === 'CONFIRMED' && (nowMs === undefined || nowMs >= Date.parse(interview.startAt)) && (
                         <button
                           type="button"
                           onClick={() =>
@@ -745,7 +782,7 @@ export function ApplicationStatusCards({
                           Ghi kết quả PV
                         </button>
                       )}
-                      {(app.status === 'SUBMITTED' || app.status === 'PASSED') && (
+                      {canSendInvitation && (
                         <button
                           type="button"
                           onClick={() =>
@@ -777,7 +814,7 @@ export function ApplicationStatusCards({
                           Từ chối đơn
                         </button>
                       )}
-                      {invitation?.status === 'PENDING' && (
+                      {invitation?.status === 'PENDING' && (nowMs === undefined || nowMs < Date.parse(invitation.expiresAt)) && (
                         <button
                           type="button"
                           onClick={() =>

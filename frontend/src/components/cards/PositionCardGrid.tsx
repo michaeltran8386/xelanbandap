@@ -26,6 +26,7 @@ export interface PositionCardGridProps {
   selectedNv1Id?: string | null;
   selectedNv2Id?: string | null;
   hasSubmittedInPeriod?: boolean;
+  applicationsClosed?: boolean;
   onSelectPosition?: (position: PositionItem) => void;
   onSelectPreference?: (position: PositionItem, priority: ApplicationPriority) => void;
 }
@@ -157,6 +158,7 @@ export function getStudentApplyDisableReason(
   studentMajor: MajorCode | undefined,
   isDeadlineExpired: boolean,
   hasSubmittedInPeriod: boolean,
+  applicationsClosed = false,
 ): string | null {
   if (hasSubmittedInPeriod) {
     return 'Bạn đã nộp nguyện vọng cho đợt OJT này (chỉ nộp 1 lần/đợt).';
@@ -164,6 +166,7 @@ export function getStudentApplyDisableReason(
   if (studentMajor && !(position.majors ?? []).includes(studentMajor)) {
     return `Vị trí không áp dụng cho ngành ${studentMajor} của bạn (chỉ nhận: ${(position.majors ?? []).join(', ')}).`;
   }
+  if (applicationsClosed) return 'Đợt OJT này không mở nhận đơn.';
   if (position.status !== 'OPEN') {
     return `Vị trí hiện không mở nhận đơn (${POSITION_STATUS_META[position.status].label}).`;
   }
@@ -185,6 +188,7 @@ export function PositionCardGrid({
   selectedNv1Id = null,
   selectedNv2Id = null,
   hasSubmittedInPeriod = false,
+  applicationsClosed = false,
   onSelectPosition,
   onSelectPreference,
 }: PositionCardGridProps) {
@@ -217,7 +221,7 @@ export function PositionCardGrid({
       className="grid grid-cols-1 gap-4 md:grid-cols-2"
     >
       {positions.map((pos) => {
-        const quota = pos.quota ?? 1;
+        const quota = pos.quota ?? 0;
         const confirmed = pos.activePlacementsCount;
         const remainingSlots = Math.max(0, quota - confirmed);
         const urgency = computeDeadlineUrgency(pos.deadlineAt, effectiveNow);
@@ -229,12 +233,13 @@ export function PositionCardGrid({
                 studentMajor,
                 urgency.isExpired,
                 hasSubmittedInPeriod,
+                applicationsClosed,
               )
             : null;
         const isMajorMismatch =
           viewerRole === 'STUDENT' &&
-          Boolean(studentMajor) &&
-          !(pos.majors ?? []).includes(studentMajor as MajorCode);
+          studentMajor !== undefined &&
+          !pos.majors?.includes(studentMajor);
 
         const isNv1Selected = selectedNv1Id === pos.id;
         const isNv2Selected = selectedNv2Id === pos.id;
@@ -290,22 +295,23 @@ export function PositionCardGrid({
                 </div>
               </div>
 
-              {/* Clickable Title Button for Position Details */}
-              <button
-                type="button"
-                onClick={() => onSelectPosition?.(pos)}
-                data-testid={`position-detail-trigger-${pos.id}`}
-                className="group mt-2 flex w-full items-start justify-between gap-3 rounded-lg py-0.5 text-left"
-              >
-                <h3 className="text-base font-bold leading-snug text-[#002941] group-hover:underline">
-                  {pos.title}
-                </h3>
-                <ChevronRight
-                  size={18}
-                  aria-hidden="true"
-                  className="mt-0.5 shrink-0 text-[#5b8797] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#002941]"
-                />
-              </button>
+              <h3 className="mt-2 text-base font-bold leading-snug text-[#002941]">
+                {onSelectPosition ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectPosition(pos)}
+                    data-testid={`position-detail-trigger-${pos.id}`}
+                    className="group flex w-full items-start justify-between gap-3 rounded-lg py-0.5 text-left hover:underline"
+                  >
+                    {pos.title}
+                    <ChevronRight
+                      size={18}
+                      aria-hidden="true"
+                      className="mt-0.5 shrink-0 text-[#5b8797] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#002941]"
+                    />
+                  </button>
+                ) : pos.title}
+              </h3>
 
               {pos.description && (
                 <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#334e5c]">
@@ -351,18 +357,16 @@ export function PositionCardGrid({
                 >
                   <span className="inline-flex items-center gap-1.5 font-semibold text-[#002941]">
                     <Users size={14} aria-hidden="true" />
-                    Còn {remainingSlots}/{quota} chỗ trống
+                    {quota ? `Còn ${remainingSlots}/${quota} chỗ trống` : 'Chưa đặt chỉ tiêu'}
                   </span>
-                  <span className="text-[#506b79]">
-                    Đã xác nhận: {confirmed}/{quota}
-                  </span>
+                  {quota > 0 && <span className="text-[#506b79]">Đã xác nhận: {confirmed}/{quota}</span>}
                 </div>
-                <progress
+                {quota > 0 && <progress
                   aria-labelledby={progressLabelId}
                   value={Math.min(confirmed, quota)}
                   max={quota}
                   className="mt-2 block h-2 w-full overflow-clip rounded-full accent-[#002941]"
-                />
+                />}
               </div>
 
               {/* Deadline & <72h Urgency Highlight */}
@@ -398,7 +402,7 @@ export function PositionCardGrid({
                     data-testid={`disable-reason-${pos.id}`}
                     className={`mb-2.5 flex items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-xs ${
                       isMajorMismatch
-                        ? 'border border-[#fd6e6e]/40 bg-[#fff4f3] font-medium text-[#8a2be2] !text-[#7c2828]'
+                        ? 'border border-[#fd6e6e]/40 bg-[#fff4f3] font-medium text-[#7c2828]'
                         : 'bg-slate-100 text-slate-600'
                     }`}
                   >
@@ -420,10 +424,10 @@ export function PositionCardGrid({
                         onSelectPreference?.(pos, 'NV1');
                       }
                     }}
-                    className={`min-h-10 rounded-lg px-3 py-2 text-xs font-bold ${
+                    className={`min-h-10 rounded-lg px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
                       isNv1Selected
                         ? 'bg-[#002941] text-white'
-                        : 'border border-[#002941] bg-[#002941] text-white hover:bg-[#003b5c]'
+                        : 'border border-[#002941] bg-[#002941] text-white enabled:hover:bg-[#003b5c]'
                     }`}
                   >
                     {isNv1Selected ? 'Đã chọn NV1' : 'Chọn NV1'}
@@ -441,10 +445,10 @@ export function PositionCardGrid({
                         onSelectPreference?.(pos, 'NV2');
                       }
                     }}
-                    className={`min-h-10 rounded-lg border px-3 py-2 text-xs font-bold ${
+                    className={`min-h-10 rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
                       isNv2Selected
                         ? 'border-[#002941] bg-[#b6dfed] text-[#002941]'
-                        : 'border-[#002941] bg-white text-[#002941] hover:bg-[#eef5f7]'
+                        : 'border-[#002941] bg-white text-[#002941] enabled:hover:bg-[#eef5f7]'
                     }`}
                   >
                     {isNv2Selected ? 'Đã chọn NV2' : 'Chọn NV2'}

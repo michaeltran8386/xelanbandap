@@ -8,6 +8,7 @@ import { AlertTriangle, CheckCircle2, RefreshCw, Wand2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ojtApiClient } from '../../api/ojt-client';
 import { formatDateTimeVi, formatGpa, STUDENT_PERIOD_META } from './admin-helpers';
+import { Pagination, usePagination } from '../shared/Pagination';
 
 export interface AdminAutoAllocationPanelProps {
   activePeriod: OjtPeriod | null;
@@ -70,6 +71,8 @@ export function AdminAutoAllocationPanel({ activePeriod, availablePositions, onR
     }
     return over;
   }, [items, positionsById]);
+
+  const paged = usePagination(preview?.suggestions ?? [], preview);
 
   const tierCounts = useMemo(() => {
     const counts: Record<AllocationMatchTier, number> = { SAME_MAJOR: 0, CROSS_MAJOR: 0, SCHOOL_FALLBACK: 0, NONE: 0 };
@@ -179,7 +182,7 @@ export function AdminAutoAllocationPanel({ activePeriod, availablePositions, onR
                   </tr>
                 </thead>
                 <tbody>
-                  {preview.suggestions.map((s) => {
+                  {paged.pageItems.map((s) => {
                     const chosen = choices[s.studentId] ?? '';
                     const isOver = chosen !== '' && overbooked.has(chosen);
                     const isExcluded = excluded.has(s.studentId);
@@ -237,6 +240,15 @@ export function AdminAutoAllocationPanel({ activePeriod, availablePositions, onR
               </table>
             </div>
           )}
+          <Pagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onChange={paged.setPage}
+            label="sinh viên"
+          />
 
           {preview.suggestions.length > 0 && (
             <div className="flex flex-wrap items-center justify-end gap-3">

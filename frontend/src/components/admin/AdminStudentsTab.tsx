@@ -25,6 +25,7 @@ import {
   STUDENT_PERIOD_META,
   triggerCsvDownload,
 } from './admin-helpers';
+import { Pagination, usePagination } from '../shared/Pagination';
 
 export interface DispatchedAnnouncement {
   id: string;
@@ -145,6 +146,7 @@ export function AdminStudentsTab({
       return true;
     });
   }, [students, search, statusFilter, majorFilter]);
+  const paged = usePagination(filteredStudents, `${search}|${statusFilter}|${majorFilter}`);
 
   const allFilteredSelected =
     filteredStudents.length > 0 &&
@@ -411,7 +413,7 @@ export function AdminStudentsTab({
                     </td>
                   </tr>
                 ) : (
-                  filteredStudents.map(({ student, periodStatus, activePlacement }) => {
+                  paged.pageItems.map(({ student, periodStatus, activePlacement }) => {
                     const statusMeta = STUDENT_PERIOD_META[periodStatus];
                     const placementPos = activePlacement
                       ? positionById.get(activePlacement.positionId)
@@ -521,6 +523,17 @@ export function AdminStudentsTab({
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="px-5">
+          <Pagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onChange={paged.setPage}
+            label="sinh viên"
+          />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE7EC] bg-[#F4F8FA]/60 px-5 py-3 text-xs text-[#5B8797]">

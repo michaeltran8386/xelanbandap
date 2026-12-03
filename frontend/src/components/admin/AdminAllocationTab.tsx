@@ -25,6 +25,7 @@ import {
   STUDENT_PERIOD_META,
   WORK_MODE_LABELS,
 } from './admin-helpers';
+import { Pagination, usePagination } from '../shared/Pagination';
 
 export interface AdminAllocationTabProps {
   activePeriod: OjtPeriod | null;
@@ -66,6 +67,7 @@ export function AdminAllocationTab({
       return a.periodStatus === 'AWAITING_SCHOOL' ? -1 : 1;
     });
   }, [students]);
+  const pagedCandidates = usePagination(candidates);
 
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
     initialStudentId || candidates[0]?.student.id || '',
@@ -263,7 +265,7 @@ export function AdminAllocationTab({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {candidates.map(({ student, periodStatus }) => {
+                {pagedCandidates.pageItems.map(({ student, periodStatus }) => {
                   const selected = selectedCandidate?.student.id === student.id;
                   const badge = STUDENT_PERIOD_META[periodStatus];
                   return (
@@ -325,7 +327,17 @@ export function AdminAllocationTab({
                     </div>
                   );
                 })}
+                <Pagination
+                page={pagedCandidates.page}
+                pageCount={pagedCandidates.pageCount}
+                total={pagedCandidates.total}
+                from={pagedCandidates.from}
+                to={pagedCandidates.to}
+                onChange={pagedCandidates.setPage}
+                label="sinh viên"
+            />
               </div>
+
             )}
           </div>
 

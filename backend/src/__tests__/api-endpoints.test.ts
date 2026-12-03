@@ -639,7 +639,7 @@ describe('#10 admin & placements', () => {
     expect(res.body.data.totalStudents).toBe(6);
     expect(res.body.data.counts).toEqual({ NOT_APPLIED: 2, IN_PROGRESS: 2, PLACED: 1, AWAITING_SCHOOL: 1 });
     const available = res.body.data.availablePositions.map((p: { id: string }) => p.id).sort();
-    expect(available).toEqual(['POS_FPT_FE', 'POS_VCS_SOC', 'POS_VNG_AI', 'POS_VNG_ML_EXP']);
+    expect(available).toEqual(['POS_FA_OJT', 'POS_FPT_FE', 'POS_VCS_SOC', 'POS_VNG_AI', 'POS_VNG_ML_EXP']);
   });
 
   it('overview requires periodId and ADMIN', async () => {

@@ -131,7 +131,7 @@ export function HeroOverviewBanner({
         )}
       </div>
       <div className="overview-period">
-        <span><CalendarDays size={16} aria-hidden="true" />{period?.name ?? 'Đang tải thông tin đợt OJT…'}</span>
+        <span><CalendarDays size={16} aria-hidden="true" />{period?.name ?? 'Chưa có đợt OJT · Admin tạo đợt ở tab Đợt OJT'}</span>
         {period && <span className="overview-dates">{formatDateVi(period.startAt)} <span aria-hidden="true">—</span> {formatDateVi(period.endAt)}</span>}
       </div>
       {metrics.length > 0 && (

@@ -170,6 +170,11 @@ export const INVITATION_STATUS_LABELS: Record<InvitationStatus, string> = {
   INVALIDATED: 'Hết hiệu lực',
 };
 
+/** GPA is optional for students. */
+export function formatGpa(gpa: number | undefined): string {
+  return gpa === undefined ? 'Chưa có' : gpa.toFixed(2);
+}
+
 export function formatDateVi(iso: string): string {
   return new Intl.DateTimeFormat('vi-VN', {
     day: '2-digit',
@@ -194,7 +199,7 @@ export function formatPeriodLifecycle(
   period: OjtPeriod | null,
   serverTime: string,
 ): string {
-  if (!period) return 'Đang tải đợt OJT';
+  if (!period) return 'Chưa có đợt OJT';
   const nowMs = Date.parse(serverTime);
   if (nowMs < Date.parse(period.startAt)) return 'Sắp diễn ra';
   if (nowMs >= Date.parse(period.endAt)) return 'Đã kết thúc tuyển';
@@ -271,9 +276,13 @@ export interface CompanySummary {
   remainingSlots: number;
 }
 
-export function buildCompanySummaries(positions: readonly PositionItem[]): CompanySummary[] {
+export function buildCompanySummaries(
+  positions: readonly PositionItem[],
+  companies?: readonly CompanyProfile[],
+): CompanySummary[] {
+  // Prefer the companies loaded from the API; the demo seed is only a fallback (mock mode / loading).
   const knownById = new Map<string, CompanyProfile>(
-    INITIAL_OJT_SEED.companies.map((c) => [c.id, c]),
+    (companies && companies.length > 0 ? companies : INITIAL_OJT_SEED.companies).map((c) => [c.id, c]),
   );
 
   const grouped = new Map<string, PositionItem[]>();

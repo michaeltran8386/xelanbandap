@@ -1,12 +1,52 @@
 name: ojt
 
+# Settings come from a root .env file (see .env.example); the defaults below are for local use only.
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ojt
+      POSTGRES_USER: ojt
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ojt_dev_password}
+    volumes:
+      - ojt-pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"   # reachable from this machine only (psql, backups); never public
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ojt -d ojt"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    env_file:
+      - path: backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://ojt:${POSTGRES_PASSWORD:-ojt_dev_password}@db:5432/ojt
+      # Unauthenticated x-user-role headers and the demo clock stay off unless explicitly enabled.
+      AUTH_ALLOW_LEGACY_HEADERS: ${AUTH_ALLOW_LEGACY_HEADERS:-false}
+      ENABLE_TIME_TRAVEL: ${ENABLE_TIME_TRAVEL:-false}
+      # First start creates this admin. Without ADMIN_PASSWORD a one-time password is printed in the log.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@fpt.edu.vn}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Demo accounts sharing the published password. Never true on a deployed server.
+      SEED_DEMO_ACCOUNTS: ${SEED_DEMO_ACCOUNTS:-false}
+      # Data for an empty database: demo (sample OJT data) or starter (1 admin, 5 companies, 5 students).
+      SEED_PROFILE: ${SEED_PROFILE:-demo}
+      # Students must upload their own PDF CV before submitting NV1/NV2.
+      REQUIRE_UPLOADED_CV: ${REQUIRE_UPLOADED_CV:-true}
+      TRUST_PROXY: "1"   # nginx sits in front: use its X-Forwarded-For for login throttling
     ports:
-      - "3002:3001"   # host 3002 (3001 is often taken); nginx reaches backend:3001 internally
+      # Local debugging only; public traffic must go through nginx (port 8080) so login throttling sees real IPs.
+      - "127.0.0.1:3002:3001"
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:
@@ -15,9 +55,13 @@ services:
       dockerfile: frontend/Dockerfile
       args:
         VITE_USE_MOCK_API: "false"
+        VITE_SHOW_DEMO_LOGINS: ${SEED_DEMO_ACCOUNTS:-false}
     ports:
       - "8080:80"
     depends_on:
       backend:
         condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  ojt-pgdata:

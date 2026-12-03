@@ -1,4 +1,5 @@
 import type {
+  CompanyProfile,
   AdminOverviewSummary,
   AuthUser,
   InvitationItem,
@@ -22,6 +23,7 @@ import {
   Clock3,
   FileText,
   GraduationCap,
+  KeyRound,
   LogOut,
   MapPin,
   ShieldCheck,
@@ -36,6 +38,8 @@ import type {
 } from '../components/cards/ApplicationStatusCards';
 import { PositionFilterBar } from '../components/filter/PositionFilterBar';
 import { HeroOverviewBanner } from '../components/overview/HeroOverviewBanner';
+import { ChangePasswordForm } from '../components/auth/ChangePasswordForm';
+import { OjtDialog } from '../components/modal/PositionDetailModal';
 import { ROLE_LABELS } from './auth-routing';
 import {
   DEFAULT_PERSONAS,
@@ -61,6 +65,9 @@ export interface AppShellSlotContext {
   markNotificationRead: (id: string) => Promise<void>;
   currentStudent: StudentProfile | null;
   hasSubmitted: boolean;
+  periods: OjtPeriod[];
+  companies: CompanyProfile[];
+  studentPeriodStatus: StudentPeriodStatus;
   adminOverview: AdminOverviewSummary | null;
   refreshData: () => Promise<void>;
 }
@@ -114,6 +121,8 @@ const ROLE_TABS: Record<UserRole, RoleTabMeta[]> = {
     { id: 'admin-applications', label: 'Nguyện vọng' },
     { id: 'admin-companies', label: 'Doanh nghiệp' },
     { id: 'admin-allocation', label: 'Phân bổ vị trí' },
+    { id: 'admin-periods', label: 'Đợt OJT' },
+    { id: 'admin-accounts', label: 'Tài khoản' },
   ],
 };
 
@@ -188,6 +197,13 @@ export function AppShell({
       : ojtApiClient.getAuthContext(),
   );
   const [periods, setPeriods] = useState<OjtPeriod[]>([]);
+  const [companies, setCompanies] = useState<CompanyProfile[]>([]);
+  const [passwordDialogOpen, setPasswordDialogOpenRaw] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  const setPasswordDialogOpen = (open: boolean) => {
+    setPasswordChanged(false);
+    setPasswordDialogOpenRaw(open);
+  };
   const [selectedPeriodId, setSelectedPeriodId] = useState<string>('');
   const [serverTime, setServerTime] = useState<string>(() =>
     new Date().toISOString(),
@@ -222,6 +238,11 @@ export function AppShell({
   const [loadError, setLoadError] = useState<string | null>(null); // mock network state for retry UX
   const isStudent = auth.role === 'STUDENT';
 
+  // Reset tabs/filters only when a different person signs in, not when the same user's
+  // session is refreshed (CV upload, password change).
+  const sessionRole = sessionUser?.role;
+  const sessionUserId = sessionUser?.userId;
+  const sessionMajor = sessionUser?.major;
   useEffect(() => {
     if (!sessionUser) return;
     const nextAuth: AuthContext = {
@@ -239,7 +260,8 @@ export function AppShell({
       major: sessionUser.role === 'STUDENT' ? sessionUser.major : undefined,
       status: undefined,
     }));
-  }, [sessionUser]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionRole, sessionUserId, sessionMajor]);
 
   const positionById = useMemo(
     () => new Map(positions.map((position) => [position.id, position])),
@@ -309,9 +331,13 @@ export function AppShell({
       const seq = ++loadSeq.current;
       const isStale = () => seq !== loadSeq.current;
 
-      const periodsRes = await ojtApiClient.listPeriods();
+      const [periodsRes, companiesRes] = await Promise.all([
+        ojtApiClient.listPeriods(),
+        ojtApiClient.listCompanies(),
+      ]);
       if (isStale()) return;
       setPeriods(periodsRes.data);
+      setCompanies(companiesRes.data);
       setServerTime(periodsRes.serverTime);
 
       const resolvedPeriodId =
@@ -373,6 +399,18 @@ export function AppShell({
     }));
   };
 
+  // Pick up notifications created by other users (broadcasts, allocations) without a full reload.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      ojtApiClient
+        .listNotifications()
+        .then((res) => setNotifications(res.data))
+        .catch(() => undefined);
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [auth.role, auth.userId]);
+
   const handleMarkNotificationRead = async (id: string) => {
     await ojtApiClient.markNotificationRead(id);
     setNotifications((prev) =>
@@ -402,7 +440,12 @@ export function AppShell({
     return 'NOT_APPLIED';
   }, [applications, placements, auth.role]);
 
-  const hasSubmitted = isStudent && studentPeriodStatus !== 'NOT_APPLIED';
+  // A student whose NV1 and NV2 both ended may pick new preferences while the period is still open.
+  const canResubmit =
+    studentPeriodStatus === 'AWAITING_SCHOOL' &&
+    activePeriod !== null &&
+    Date.parse(serverTime) < Date.parse(activePeriod.endAt);
+  const hasSubmitted = isStudent && studentPeriodStatus !== 'NOT_APPLIED' && !canResubmit;
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.isRead).length,
@@ -430,6 +473,9 @@ export function AppShell({
     markNotificationRead: handleMarkNotificationRead,
     currentStudent,
     hasSubmitted,
+    periods,
+    companies,
+    studentPeriodStatus,
     adminOverview,
     refreshData: () => loadWorkspaceData(selectedPeriodId),
   };
@@ -515,6 +561,15 @@ export function AppShell({
               </div>
               <button
                 type="button"
+                onClick={() => setPasswordDialogOpen(true)}
+                className="logout-button"
+                aria-label="Đổi mật khẩu"
+                title="Đổi mật khẩu"
+              >
+                <KeyRound size={15} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
                 onClick={() => void onLogout()}
                 data-testid="logout-button"
                 className="logout-button"
@@ -528,6 +583,21 @@ export function AppShell({
           )}
         </div>
       </header>
+
+      {passwordDialogOpen && (
+        <OjtDialog title="Đổi mật khẩu" onClose={() => setPasswordDialogOpen(false)}>
+          {passwordChanged ? (
+            <div className="space-y-4 text-sm">
+              <p role="status" className="font-semibold text-emerald-800">Đã đổi mật khẩu. Các thiết bị khác đã được đăng xuất.</p>
+              <div className="flex justify-end">
+                <button type="button" onClick={() => setPasswordDialogOpen(false)} className="min-h-11 rounded-lg bg-[#002941] px-5 font-bold text-white">Xong</button>
+              </div>
+            </div>
+          ) : (
+            <ChangePasswordForm onDone={() => setPasswordChanged(true)} onCancel={() => setPasswordDialogOpen(false)} />
+          )}
+        </OjtDialog>
+      )}
 
       <main id="workspace" tabIndex={-1} className="workspace">
         {loadError && (

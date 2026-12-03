@@ -141,7 +141,7 @@ export const StudentProfileSchema = z.strictObject({
   major: MajorCodeSchema,
   email: z.string().email(),
   phone: z.string().min(8),
-  gpa: z.number().min(0).max(4),
+  gpa: z.number().min(0).max(4).optional(),
   cvFileName: z.string().min(1),
   cvFileUrl: z.string().min(1),
   cvSizeBytes: z.number().int().positive().max(5 * 1024 * 1024),
@@ -156,6 +156,8 @@ export const CompanyProfileSchema = z.strictObject({
   industry: z.string().min(1),
   address: z.string().min(1),
   contactEmail: z.string().email(),
+  // School-run fallback unit (e.g. FPT Academy) that receives students the school allocates last.
+  isSchoolFallback: z.boolean().optional(),
 });
 export type CompanyProfile = z.infer<typeof CompanyProfileSchema>;
 
@@ -440,8 +442,164 @@ export const AllocateStudentPayloadSchema = z.strictObject({
   periodId: z.string().min(1),
   studentId: z.string().min(1),
   positionId: z.string().min(1),
+  // Flowchart fallback: when no same-major slot is left, the school may place a student cross-major.
+  allowCrossMajor: z.boolean().optional(),
 });
 export type AllocateStudentPayload = z.infer<typeof AllocateStudentPayloadSchema>;
+
+// ---- Period management (school sets the OJT window) ----------------------
+export const CreatePeriodPayloadSchema = z.strictObject({
+  name: z.string().trim().min(3).max(120),
+  startAt: IsoDateTimeSchema,
+  endAt: IsoDateTimeSchema,
+  activate: z.boolean().optional(),
+}).refine(p => Date.parse(p.endAt) > Date.parse(p.startAt), {
+  path: ['endAt'], message: 'Thời điểm kết thúc phải sau thời điểm bắt đầu',
+});
+export type CreatePeriodPayload = z.infer<typeof CreatePeriodPayloadSchema>;
+
+export const UpdatePeriodPayloadSchema = z.strictObject({
+  name: z.string().trim().min(3).max(120).optional(),
+  startAt: IsoDateTimeSchema.optional(),
+  endAt: IsoDateTimeSchema.optional(),
+  isActive: z.boolean().optional(),
+});
+export type UpdatePeriodPayload = z.infer<typeof UpdatePeriodPayloadSchema>;
+
+// ---- Automatic allocation (Chốt & tự động phân bổ) ------------------------
+export const AllocationMatchTierSchema = z.enum([
+  'SAME_MAJOR',
+  'CROSS_MAJOR',
+  'SCHOOL_FALLBACK',
+  'NONE',
+]);
+export type AllocationMatchTier = z.infer<typeof AllocationMatchTierSchema>;
+
+export const AllocationSuggestionSchema = z.strictObject({
+  studentId: z.string().min(1),
+  studentCode: z.string().min(1),
+  fullName: z.string().min(1),
+  major: MajorCodeSchema,
+  gpa: z.number().min(0).max(4).optional(),
+  periodStatus: StudentPeriodStatusSchema,
+  tier: AllocationMatchTierSchema,
+  positionId: z.string().min(1).nullable(),
+  positionTitle: z.string().min(1).nullable(),
+  companyId: z.string().min(1).nullable(),
+  companyName: z.string().min(1).nullable(),
+});
+export type AllocationSuggestion = z.infer<typeof AllocationSuggestionSchema>;
+
+export const AllocationPreviewSchema = z.strictObject({
+  periodId: z.string().min(1),
+  periodEnded: z.boolean(),
+  // NOT_APPLIED students only become allocatable once the period window has ended (BR-PLC-008).
+  notAppliedWaitingCount: z.number().int().min(0),
+  fallbackCompanyId: z.string().min(1).nullable(),
+  suggestions: z.array(AllocationSuggestionSchema),
+});
+export type AllocationPreview = z.infer<typeof AllocationPreviewSchema>;
+
+export const BulkAllocatePayloadSchema = z.strictObject({
+  periodId: z.string().min(1),
+  items: z.array(z.strictObject({
+    studentId: z.string().min(1),
+    positionId: z.string().min(1),
+  })).min(1).max(1000),
+});
+export type BulkAllocatePayload = z.infer<typeof BulkAllocatePayloadSchema>;
+
+export const BulkAllocateResultSchema = z.strictObject({
+  placements: z.array(PlacementItemSchema),
+  failures: z.array(z.strictObject({
+    studentId: z.string().min(1),
+    message: z.string().min(1),
+  })),
+});
+export type BulkAllocateResult = z.infer<typeof BulkAllocateResultSchema>;
+
+// ---- Admin broadcast notifications ----------------------------------------
+// ---- Student self-service profile ----------------------------------------
+export const PhoneSchema = z
+  .string()
+  .trim()
+  .transform(v => v.replace(/[\s.-]/g, ''))
+  .pipe(z.string().regex(/^\+?\d{8,15}$/, 'Số điện thoại cần 8–15 chữ số'));
+
+export const UpdateStudentProfilePayloadSchema = z.strictObject({
+  phone: PhoneSchema.optional(),
+  skills: z
+    .array(z.string().trim().min(1, 'Kỹ năng không được để trống').max(40, 'Mỗi kỹ năng tối đa 40 ký tự'))
+    .max(20, 'Tối đa 20 kỹ năng')
+    .optional(),
+  // null clears the GPA: it is optional for students.
+  gpa: z.number().min(0, 'GPA từ 0 đến 4').max(4, 'GPA từ 0 đến 4').nullable().optional(),
+});
+export type UpdateStudentProfilePayload = z.infer<typeof UpdateStudentProfilePayloadSchema>;
+
+export const BroadcastAudienceSchema = z.enum([
+  'ALL_STUDENTS',
+  'NOT_APPLIED',
+  'IN_PROGRESS',
+  'AWAITING_SCHOOL',
+  'PLACED',
+  'SELECTED_STUDENTS',
+  'ALL_COMPANIES',
+]);
+export type BroadcastAudience = z.infer<typeof BroadcastAudienceSchema>;
+
+export const BroadcastNotificationPayloadSchema = z.strictObject({
+  periodId: z.string().min(1),
+  audience: BroadcastAudienceSchema,
+  studentIds: z.array(z.string().min(1)).optional(),
+  title: z.string().trim().min(5).max(120),
+  message: z.string().trim().min(10).max(1000),
+}).refine(p => p.audience !== 'SELECTED_STUDENTS' || (p.studentIds?.length ?? 0) > 0, {
+  path: ['studentIds'], message: 'Chọn ít nhất một sinh viên',
+});
+export type BroadcastNotificationPayload = z.infer<typeof BroadcastNotificationPayloadSchema>;
+
+export const BroadcastNotificationResultSchema = z.strictObject({
+  recipientCount: z.number().int().min(0),
+  sentAt: IsoDateTimeSchema,
+});
+export type BroadcastNotificationResult = z.infer<typeof BroadcastNotificationResultSchema>;
+
+// ---- Import eligible students (with default academic CV) ------------------
+export const ImportStudentRawRowSchema = z.strictObject({
+  studentCode: z.string(),
+  fullName: z.string(),
+  major: z.string(),
+  email: z.string(),
+  phone: z.string(),
+  gpa: z.string(),
+});
+export type ImportStudentRawRow = z.infer<typeof ImportStudentRawRowSchema>;
+
+export const ImportStudentsPayloadSchema = z.strictObject({
+  rows: z.array(ImportStudentRawRowSchema).min(1).max(2000),
+  dryRun: z.boolean(),
+});
+export type ImportStudentsPayload = z.infer<typeof ImportStudentsPayloadSchema>;
+
+export const ImportRowStatusSchema = z.enum(['VALID', 'EXISTING', 'ERROR']);
+export type ImportRowStatus = z.infer<typeof ImportRowStatusSchema>;
+
+export const ImportStudentsResultSchema = z.strictObject({
+  dryRun: z.boolean(),
+  validCount: z.number().int().min(0),
+  existingCount: z.number().int().min(0),
+  errorCount: z.number().int().min(0),
+  createdCount: z.number().int().min(0),
+  rows: z.array(z.strictObject({
+    rowNumber: z.number().int().min(1),
+    studentCode: z.string(),
+    fullName: z.string(),
+    status: ImportRowStatusSchema,
+    message: z.string().optional(),
+  })),
+});
+export type ImportStudentsResult = z.infer<typeof ImportStudentsResultSchema>;
 
 export const CancelPlacementPayloadSchema = z.strictObject({
   reason: z.string().trim().min(1),
@@ -542,6 +700,8 @@ export const ApiErrorCodeSchema = z.enum([
   'ACTIVE_PLACEMENT_EXISTS',
   'CONFLICT_INVALID_TRANSITION',
   'DEADLINE_PASSED',
+  'CONFLICT_PERIOD_OVERLAP',
+  'TOO_MANY_REQUESTS',
   'INTERNAL_ERROR',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
@@ -597,6 +757,22 @@ export const OjtSeedDatasetSchema = z.strictObject({
 });
 export type OjtSeedDataset = z.infer<typeof OjtSeedDatasetSchema>;
 
+/**
+ * A stored dataset: same shape as the demo seed but without its minimum sizes, so a school can
+ * start from an empty system (no period, position or application yet).
+ */
+export const OjtDatasetSchema = z.strictObject({
+  periods: z.array(OjtPeriodSchema),
+  students: z.array(StudentProfileSchema),
+  companies: z.array(CompanyProfileSchema),
+  positions: z.array(PositionItemSchema),
+  applications: z.array(ApplicationItemSchema),
+  interviews: z.array(InterviewItemSchema),
+  invitations: z.array(InvitationItemSchema),
+  placements: z.array(PlacementItemSchema),
+  notifications: z.array(NotificationItemSchema),
+});
+
 // ============================================================================
 // 6. Authentication Contracts
 // ============================================================================
@@ -615,8 +791,64 @@ export const AuthUserSchema = z.strictObject({
   subtitle: z.string().optional(),
   major: MajorCodeSchema.optional(),
   studentProfile: StudentProfileSchema.optional(),
+  // Set for accounts using a temporary password: every other API call is refused until changed.
+  mustChangePassword: z.boolean().optional(),
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
+
+// ---- Accounts & passwords -------------------------------------------------
+export const PasswordSchema = z
+  .string()
+  .min(8, 'Mật khẩu cần ít nhất 8 ký tự')
+  .max(128, 'Mật khẩu tối đa 128 ký tự')
+  .refine(v => /[A-Za-z]/.test(v) && /\d/.test(v), 'Mật khẩu cần có cả chữ và số');
+
+export const ChangePasswordPayloadSchema = z.strictObject({
+  currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại'),
+  newPassword: PasswordSchema,
+}).refine(p => p.currentPassword !== p.newPassword, {
+  path: ['newPassword'], message: 'Mật khẩu mới phải khác mật khẩu hiện tại',
+});
+export type ChangePasswordPayload = z.infer<typeof ChangePasswordPayloadSchema>;
+
+export const AccountSummarySchema = z.strictObject({
+  id: z.string().min(1),
+  userId: z.string().min(1),
+  role: UserRoleSchema,
+  email: z.string().email(),
+  displayName: z.string().min(1),
+  subtitle: z.string().optional(),
+  hasPassword: z.boolean(),
+  isLocked: z.boolean(),
+  mustChangePassword: z.boolean(),
+  createdAt: IsoDateTimeSchema,
+  lastLoginAt: IsoDateTimeSchema.nullable(),
+});
+export type AccountSummary = z.infer<typeof AccountSummarySchema>;
+
+export const CreateAccountPayloadSchema = z.strictObject({
+  role: UserRoleSchema,
+  email: z.string().trim().email('Email không đúng định dạng'),
+  displayName: z.string().trim().min(2).max(120),
+  // COMPANY: the company id; STUDENT: the student id. Ignored for ADMIN.
+  linkedId: z.string().trim().min(1).optional(),
+}).refine(p => p.role === 'ADMIN' || Boolean(p.linkedId), {
+  path: ['linkedId'], message: 'Chọn doanh nghiệp hoặc sinh viên gắn với tài khoản',
+});
+export type CreateAccountPayload = z.infer<typeof CreateAccountPayloadSchema>;
+
+export const UpdateAccountPayloadSchema = z.strictObject({
+  isLocked: z.boolean().optional(),
+  displayName: z.string().trim().min(2).max(120).optional(),
+});
+export type UpdateAccountPayload = z.infer<typeof UpdateAccountPayloadSchema>;
+
+/** Returned once when an account is created or its password reset; never stored in plain text. */
+export const AccountCredentialResultSchema = z.strictObject({
+  account: AccountSummarySchema,
+  temporaryPassword: z.string().min(8),
+});
+export type AccountCredentialResult = z.infer<typeof AccountCredentialResultSchema>;
 
 export const LoginResponseDataSchema = z.strictObject({
   token: z.string().min(1),

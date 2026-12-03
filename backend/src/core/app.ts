@@ -14,6 +14,9 @@ import {
   runTimeLifecycleSweep,
 } from '../services/time-lifecycle.service.ts';
 import { createAuthRouter } from '../routes/auth.routes.ts';
+import type { AccountStore } from '../store/account-store.ts';
+import { MemoryCvStorage, type CvFileStorage } from '../store/cv-storage.ts';
+import { createCvFilesRouter } from '../routes/cv-files.routes.ts';
 import { OjtDatabase, ojtStore } from '../store/ojt-database.ts';
 
 export interface MountedRouter {
@@ -24,6 +27,16 @@ export interface MountedRouter {
 export interface CreateAppOptions {
   store?: OjtDatabase;
   routers?: Array<Router | MountedRouter>;
+  /** Exposes POST /api/system/advance-time (demo clock). Keep off on a deployed server. */
+  enableTimeTravel?: boolean;
+  /** Extra readiness probe, e.g. a database ping, reported by GET /api/health. */
+  healthProbe?: () => Promise<void>;
+  /** Login accounts; defaults to the in-memory demo accounts. */
+  accounts?: AccountStore;
+  /** Express "trust proxy" (hops in front of the app, e.g. 1 behind nginx) so req.ip is the client. */
+  trustProxy?: number | boolean;
+  /** Where uploaded CV PDFs live; defaults to process memory (tests, in-memory mode). */
+  cvStorage?: CvFileStorage;
 }
 
 const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
@@ -40,6 +53,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const store = options.store ?? ojtStore;
   const app = express();
 
+  app.set('trust proxy', options.trustProxy ?? false);
   app.use(cors());
   app.use(express.json());
 
@@ -59,10 +73,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(lifecycleSweepMiddleware);
 
   // Public authentication endpoints
-  app.use('/api', createAuthRouter({ store }));
+  app.use('/api', createAuthRouter({ store, accounts: options.accounts }));
 
-  // Public health check
-  app.get('/api/health', (_req, res) => {
+  // Public health check (503 when the database probe fails, so orchestrators restart/hold traffic)
+  app.get('/api/health', async (_req, res) => {
+    if (options.healthProbe) {
+      try {
+        await options.healthProbe();
+      } catch {
+        throw new AppError(503, 'INTERNAL_ERROR', 'Database unavailable');
+      }
+    }
     const activePeriod = store.getActivePeriod();
     const data: HealthData = {
       status: 'ok',
@@ -74,6 +95,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Supporting endpoints assigned to core/app.ts per architecture spec
   app.get('/api/periods', requireRole(['STUDENT', 'COMPANY', 'ADMIN']), (_req, res) => {
     sendSuccess(res, store.listPeriods(), 200, serverTime());
+  });
+
+  app.use('/api', createCvFilesRouter(store, options.cvStorage ?? new MemoryCvStorage()));
+
+  app.get('/api/companies', requireRole(['STUDENT', 'COMPANY', 'ADMIN']), (_req, res) => {
+    sendSuccess(res, store.listCompanies(), 200, serverTime());
   });
 
   app.get('/api/notifications', requireRole(['STUDENT', 'COMPANY', 'ADMIN']), (req, res) => {
@@ -94,10 +121,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
   );
 
   // Simulated server clock advancement endpoint for lifecycle verification (#6)
-  app.post('/api/system/advance-time', requireRole(['ADMIN']), async (req, res) => {
-    const result = await advanceServerTime(req.body, store);
-    sendSuccess(res, result, 200, serverTime());
-  });
+  if (options.enableTimeTravel ?? true) {
+    app.post('/api/system/advance-time', requireRole(['ADMIN']), async (req, res) => {
+      const result = await advanceServerTime(req.body, store);
+      sendSuccess(res, result, 200, serverTime());
+    });
+  }
 
   // Optional feature routers (Hoàng's #7–#10 routes when mounted)
   for (const entry of options.routers ?? []) {

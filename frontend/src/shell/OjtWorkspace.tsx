@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { ojtApiClient } from '../api/ojt-client';
 import { AdminWorkspace } from '../components/admin/AdminWorkspace';
 import type { AdminTabId } from '../components/admin/admin-helpers';
+import { ForcedChangePasswordPage } from '../components/auth/ChangePasswordForm';
 import { LoginPage } from '../components/auth/LoginPage';
 import { ApplicationStatusCards } from '../components/cards/ApplicationStatusCards';
 import { PositionCardGrid } from '../components/cards/PositionCardGrid';
@@ -31,6 +32,8 @@ const ADMIN_TAB_SET = new Set<AdminTabId>([
   'admin-applications',
   'admin-companies',
   'admin-allocation',
+  'admin-periods',
+  'admin-accounts',
 ]);
 
 const STUDENT_TAB_SET = new Set<StudentTabId>(['sv-home', 'sv-find', 'sv-profile']);
@@ -131,6 +134,17 @@ export function OjtWorkspace() {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
+  if (session.user.mustChangePassword) {
+    return (
+      <ForcedChangePasswordPage
+        displayName={session.user.displayName}
+        email={session.user.email}
+        onDone={() => setSession(ojtApiClient.getSession())}
+        onLogout={() => void handleLogout()}
+      />
+    );
+  }
+
   const selectionFor = (ctx: AppShellSlotContext) =>
     selection && selection.studentId === ctx.auth.userId ? selection : null;
 
@@ -217,6 +231,8 @@ export function OjtWorkspace() {
           activeTab={toAdminTabId(ctx.activeTab)}
           onChangeTab={(nextTab) => ctx.setActiveTab(nextTab)}
           activePeriod={ctx.activePeriod}
+          periods={ctx.periods}
+          companies={ctx.companies}
           serverTime={ctx.serverTime}
           positions={ctx.positions}
           applications={ctx.applications}
@@ -240,6 +256,8 @@ export function OjtWorkspace() {
             activePeriod={ctx.activePeriod}
             serverTime={ctx.serverTime}
             hasSubmitted={ctx.hasSubmitted}
+            periodStatus={ctx.studentPeriodStatus}
+            companies={ctx.companies}
             positions={ctx.positions}
             filters={ctx.filters}
             onFilterChange={ctx.setFilters}

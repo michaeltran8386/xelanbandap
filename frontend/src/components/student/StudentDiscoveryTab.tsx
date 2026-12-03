@@ -1,5 +1,6 @@
 import type {
   ApplicationPriority,
+  CompanyProfile,
   MajorCode,
   PositionFilterState,
   PositionItem,
@@ -12,6 +13,7 @@ import { buildCompanySummaries } from '../shared/ojt-ui-helpers';
 
 export interface StudentDiscoveryTabProps {
   positions: ReadonlyArray<PositionItem>;
+  companies?: ReadonlyArray<CompanyProfile>;
   filters: PositionFilterState;
   onFilterChange: (nextFilters: PositionFilterState) => void;
   defaultStudentMajor?: MajorCode;
@@ -27,6 +29,7 @@ export interface StudentDiscoveryTabProps {
 }
 
 export function StudentDiscoveryTab({
+  companies,
   positions,
   filters,
   onFilterChange,
@@ -44,8 +47,8 @@ export function StudentDiscoveryTab({
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('ALL');
 
   const companySummaries = useMemo(
-    () => buildCompanySummaries(positions),
-    [positions],
+    () => buildCompanySummaries(positions, companies),
+    [positions, companies],
   );
 
   const visiblePositions = useMemo(

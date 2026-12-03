@@ -159,9 +159,40 @@ const COMPANIES: CompanyProfile[] = [
     address: 'Z06 Đường số 13, Tân Thuận Đông, Quận 7, TP.HCM',
     contactEmail: 'campus@vng.com.vn',
   },
+  {
+    id: 'COMP_FA',
+    name: 'FPT Academy (FAcademy)',
+    shortName: 'FAcademy',
+    industry: 'Đào tạo & Thực tập nội bộ FPT',
+    address: 'Tòa nhà FPT, 17 Duy Tân, Cầu Giấy, Hà Nội',
+    contactEmail: 'ojt@facademy.fpt.edu.vn',
+    isSchoolFallback: true,
+  },
 ];
 
 const POSITIONS: PositionItem[] = [
+  {
+    // School fallback: CLOSED to direct applications, but open for school allocation (BR-PLC-006).
+    id: 'POS_FA_OJT',
+    periodId: 'PER_2026_W49',
+    companyId: 'COMP_FA',
+    companyName: 'FPT Academy (FAcademy)',
+    title: 'Thực tập sinh OJT tại FAcademy',
+    description:
+      'Chương trình thực tập do Nhà trường điều phối cho sinh viên chưa có vị trí sau NV1/NV2 hoặc chưa điền form.',
+    requirements: 'Sinh viên đủ điều kiện OJT trong đợt, do Phòng QHDN phân bổ.',
+    benefits: 'Mentor nội bộ FPT, dự án thực tế, được công nhận tín chỉ OJT.',
+    majors: ['KTPM', 'ATTT', 'AI'],
+    workMode: 'ONSITE',
+    location: 'Hà Nội',
+    quota: 300,
+    activePlacementsCount: 0,
+    deadlineAt: '2026-12-31T23:59:59+07:00',
+    status: 'CLOSED',
+    manualClosed: true,
+    createdAt: '2026-11-15T09:00:00+07:00',
+    updatedAt: '2026-11-15T09:00:00+07:00',
+  },
   {
     id: 'POS_FPT_FE',
     periodId: 'PER_2026_W49',

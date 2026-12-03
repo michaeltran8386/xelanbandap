@@ -3,9 +3,11 @@ import type {
   StudentProfile,
   StudentProfileSnapshot,
 } from '@shared/contracts/ojt-contract';
-import { ExternalLink, FileText, GraduationCap, Mail, Phone, ShieldCheck } from 'lucide-react';
+import { FileText, GraduationCap, Mail, Phone, ShieldCheck } from 'lucide-react';
 import { OjtDialog } from '../modal/PositionDetailModal';
 import { formatDateTimeVi, MAJOR_LABELS } from './ojt-ui-helpers';
+import { isUploadedCvUrl } from '../../api/ojt-client';
+import { CvOpenButton } from './CvOpenButton';
 
 export interface StudentSnapshotCvDialogProps {
   profile: StudentProfile | StudentProfileSnapshot;
@@ -104,15 +106,13 @@ export function StudentSnapshotCvDialog({
                 </p>
               </div>
             </div>
-            <a
-              href={profile.cvFileUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#002941] px-3 py-2 text-xs font-bold text-white hover:bg-[#003b5c]"
-            >
-              <ExternalLink size={13} aria-hidden="true" />
-              Mở tệp CV
-            </a>
+            {isUploadedCvUrl(profile.cvFileUrl) ? (
+              <CvOpenButton cvFileUrl={profile.cvFileUrl} />
+            ) : (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900">
+                Chưa tải CV lên
+              </span>
+            )}
           </div>
           {capturedAt && (
             <p className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#334E5C]">

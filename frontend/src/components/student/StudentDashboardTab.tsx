@@ -1,6 +1,8 @@
 import type {
   InvitationItem,
   NotificationItem,
+  OjtPeriod,
+  StudentPeriodStatus,
   PlacementItem,
   PositionItem,
   StudentProfile,
@@ -9,7 +11,6 @@ import {
   Briefcase,
   CalendarClock,
   CheckCircle2,
-  Compass,
   Eye,
   FileText,
   MailCheck,
@@ -23,12 +24,15 @@ import {
   type StatusCardWorkflowTrigger,
 } from '../cards/ApplicationStatusCards';
 import { NotificationFeedCard } from '../shared/NotificationFeedCard';
+import { StudentPeriodHero } from './StudentPeriodHero';
 import { formatDateTimeVi } from '../shared/ojt-ui-helpers';
 
 export interface StudentDashboardTabProps {
   student: StudentProfile | null;
   serverTime: string;
   hasSubmitted: boolean;
+  periodStatus: StudentPeriodStatus;
+  activePeriod: OjtPeriod | null;
   positions: ReadonlyArray<PositionItem>;
   applications: ReadonlyArray<AnyApplicationRecord>;
   interviews: ReadonlyArray<AnyInterviewRecord>;
@@ -46,6 +50,8 @@ export function StudentDashboardTab({
   student,
   serverTime,
   hasSubmitted,
+  periodStatus,
+  activePeriod,
   positions,
   applications,
   interviews,
@@ -74,6 +80,18 @@ export function StudentDashboardTab({
 
   return (
     <div className="space-y-6">
+      <StudentPeriodHero
+        periodStatus={periodStatus}
+        activePeriod={activePeriod}
+        serverTime={serverTime}
+        applications={applications}
+        placements={placements}
+        positions={positions}
+        notifications={notifications}
+        onOpenDiscovery={onOpenDiscovery}
+        onOpenProfileForm={onOpenProfileForm}
+      />
+
       {/* Urgent Action Strip */}
       {hasSubmitted ? (
         urgentCount > 0 && (
@@ -230,39 +248,7 @@ export function StudentDashboardTab({
             </div>
           </section>
         )
-      ) : (
-        <section
-          aria-label="Hướng dẫn bắt đầu ứng tuyển"
-          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#B6DFED] bg-[#EEF5F7] px-5 py-4"
-        >
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-[#002941]">
-              Bạn chưa điền form &amp; gửi hồ sơ cho đợt OJT này
-            </h2>
-            <p className="text-xs text-[#334E5C]">
-              Hãy xem danh sách doanh nghiệp đối tác, chọn tối đa 2 nguyện vọng (NV1 bắt buộc, NV2 tùy chọn) rồi kiểm tra CV trước khi nộp.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={onOpenProfileForm}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#002941] bg-white px-3.5 py-2 text-xs font-bold text-[#002941] hover:bg-[#F4F8FA]"
-            >
-              <FileText size={14} aria-hidden="true" />
-              Kiểm tra Form &amp; CV
-            </button>
-            <button
-              type="button"
-              onClick={onOpenDiscovery}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#002941] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#003b5c]"
-            >
-              <Compass size={14} aria-hidden="true" />
-              Xem Doanh nghiệp &amp; Vị trí
-            </button>
-          </div>
-        </section>
-      )}
+      ) : null}
 
       {/* Main 2-Column Workspace: 8 cols Progress / 4 cols Notifications & Snapshot */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

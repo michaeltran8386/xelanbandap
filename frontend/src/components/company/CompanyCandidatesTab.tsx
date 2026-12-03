@@ -583,7 +583,7 @@ export function CompanyCandidatesTab({
                     key={app.id}
                     data-testid={`company-app-card-${app.id}`}
                     onClick={() => setSelectedAppId(app.id)}
-                    className={`cursor-pointer rounded-xl border bg-white p-4 shadow-xs transition-all ${
+                    className={`ojt-card-lift cursor-pointer rounded-xl border bg-white p-4 shadow-xs ${
                       isSelected
                         ? 'border-[#002941] ring-2 ring-[#002941]/15'
                         : 'border-[#DCE7EC] hover:border-[#5B8797]'
@@ -679,8 +679,9 @@ export function CompanyCandidatesTab({
         <aside className="space-y-5 lg:col-span-5">
           {activeApp ? (
             <section
+              key={activeApp.id}
               aria-label="Chi tiết hồ sơ ứng viên và xử lý kết quả"
-              className="rounded-xl border border-[#DCE7EC] bg-white p-5 shadow-xs"
+              className="ojt-panel-reveal rounded-xl border border-[#DCE7EC] bg-white p-5 shadow-xs"
             >
               <span className="text-[11px] font-bold uppercase tracking-wide text-[#5B8797]">
                 Hồ sơ đang chọn

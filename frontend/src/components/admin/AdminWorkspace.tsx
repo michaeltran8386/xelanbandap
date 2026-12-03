@@ -13,6 +13,7 @@ import type {
 import { FileText, Mail, Phone, Send, XCircle } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { isUploadedCvUrl, ojtApiClient } from '../../api/ojt-client';
+import { AnimatedTabPanel } from '../shared/AnimatedTabPanel';
 import { CvOpenButton } from '../shared/CvOpenButton';
 import type { AnyApplicationRecord, AnyInterviewRecord } from '../cards/ApplicationStatusCards';
 import { OjtDialog, PositionDetailModal } from '../modal/PositionDetailModal';
@@ -32,6 +33,16 @@ import {
 } from './admin-helpers';
 import { AdminOverviewTab } from './AdminOverviewTab';
 import { AdminStudentsTab } from './AdminStudentsTab';
+
+const ADMIN_TAB_ORDER: readonly AdminTabId[] = [
+  'admin-overview',
+  'admin-students',
+  'admin-applications',
+  'admin-companies',
+  'admin-allocation',
+  'admin-periods',
+  'admin-accounts',
+];
 
 export interface AdminWorkspaceProps {
   activeTab: AdminTabId;
@@ -203,7 +214,7 @@ export function AdminWorkspace({
       {bannerError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-xl border border-[#FD6E6E] bg-[#FFF4F3] px-4 py-3 text-xs font-semibold text-[#9F2C2C]"
+          className="ojt-banner-enter flex items-center justify-between gap-3 rounded-xl border border-[#FD6E6E] bg-[#FFF4F3] px-4 py-3 text-xs font-semibold text-[#9F2C2C]"
         >
           <span>{bannerError}</span>
           <button
@@ -219,7 +230,7 @@ export function AdminWorkspace({
       {bannerSuccess && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900"
+          className="ojt-banner-enter flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900"
         >
           <span>{bannerSuccess}</span>
           <button
@@ -232,112 +243,113 @@ export function AdminWorkspace({
         </div>
       )}
 
-      {activeTab === 'admin-overview' && (
-        <AdminOverviewTab
-          positions={positions}
-          companySummaries={companySummaries}
-          notifications={notifications}
-          serverTime={serverTime}
-          busyPositionId={busyPositionId}
-          onApprovePosition={(pos) => void handleApprovePosition(pos)}
-          onRequestRejectPosition={(pos) => {
-            setRejectTarget(pos);
-            setRejectReason('');
-          }}
-          onInspectPosition={setDetailPosition}
-          onInspectCompany={openCompanyDetail}
-          onInspectApplicationsForPosition={openApplicationsForPosition}
-          onMarkNotificationRead={(id) => void onMarkNotificationRead(id)}
-          onGoToCompaniesTab={() => {
-            setCompanyPresetId('ALL');
-            onChangeTab('admin-companies');
-          }}
-        />
-      )}
+      <AnimatedTabPanel activeKey={activeTab} order={ADMIN_TAB_ORDER} className="space-y-6">
+        {activeTab === 'admin-overview' && (
+          <AdminOverviewTab
+            positions={positions}
+            companySummaries={companySummaries}
+            notifications={notifications}
+            serverTime={serverTime}
+            busyPositionId={busyPositionId}
+            onApprovePosition={(pos) => void handleApprovePosition(pos)}
+            onRequestRejectPosition={(pos) => {
+              setRejectTarget(pos);
+              setRejectReason('');
+            }}
+            onInspectPosition={setDetailPosition}
+            onInspectCompany={openCompanyDetail}
+            onInspectApplicationsForPosition={openApplicationsForPosition}
+            onMarkNotificationRead={(id) => void onMarkNotificationRead(id)}
+            onGoToCompaniesTab={() => {
+              setCompanyPresetId('ALL');
+              onChangeTab('admin-companies');
+            }}
+          />
+        )}
 
-      {activeTab === 'admin-students' && (
-        <AdminStudentsTab
-          students={students}
-          positions={positions}
-          activePeriod={activePeriod}
-          onInspectStudentCv={(student, status) => setCvPreview({ student, status })}
-          onAllocateStudent={openAllocationForStudent}
-          onInspectStudentApplications={openApplicationsForStudent}
-          onRefresh={onRefresh}
-          onOpenSendToCompany={(rows) => {
-            setTargetCompanyId(companySummaries[0]?.profile.id ?? 'COMP_FPT');
-            setSendToCompanyRows(rows);
-          }}
-        />
-      )}
+        {activeTab === 'admin-students' && (
+          <AdminStudentsTab
+            students={students}
+            positions={positions}
+            activePeriod={activePeriod}
+            onInspectStudentCv={(student, status) => setCvPreview({ student, status })}
+            onAllocateStudent={openAllocationForStudent}
+            onInspectStudentApplications={openApplicationsForStudent}
+            onRefresh={onRefresh}
+            onOpenSendToCompany={(rows) => {
+              setTargetCompanyId(companySummaries[0]?.profile.id ?? 'COMP_FPT');
+              setSendToCompanyRows(rows);
+            }}
+          />
+        )}
 
-      {activeTab === 'admin-applications' && (
-        <AdminApplicationsTab
-          key={`${appPresetCompanyId}-${appPresetPositionId}-${appPresetStudentId}`}
-          applications={applications}
-          interviews={interviews}
-          invitations={invitations}
-          placements={placements}
-          positions={positions}
-          students={students}
-          companySummaries={companySummaries}
-          initialCompanyId={appPresetCompanyId}
-          initialPositionId={appPresetPositionId}
-          initialStudentId={appPresetStudentId}
-          onInspectStudentCv={(student, status) => setCvPreview({ student, status })}
-          onAllocateStudent={openAllocationForStudent}
-        />
-      )}
+        {activeTab === 'admin-applications' && (
+          <AdminApplicationsTab
+            key={`${appPresetCompanyId}-${appPresetPositionId}-${appPresetStudentId}`}
+            applications={applications}
+            interviews={interviews}
+            invitations={invitations}
+            placements={placements}
+            positions={positions}
+            students={students}
+            companySummaries={companySummaries}
+            initialCompanyId={appPresetCompanyId}
+            initialPositionId={appPresetPositionId}
+            initialStudentId={appPresetStudentId}
+            onInspectStudentCv={(student, status) => setCvPreview({ student, status })}
+            onAllocateStudent={openAllocationForStudent}
+          />
+        )}
 
-      {activeTab === 'admin-companies' && (
-        <AdminCompaniesTab
-          key={companyPresetId}
-          companySummaries={companySummaries}
-          positions={positions}
-          serverTime={serverTime}
-          initialCompanyId={companyPresetId}
-          busyPositionId={busyPositionId}
-          onInspectPosition={setDetailPosition}
-          onApprovePosition={(pos) => void handleApprovePosition(pos)}
-          onRequestRejectPosition={(pos) => {
-            setRejectTarget(pos);
-            setRejectReason('');
-          }}
-          onInspectApplicationsForCompany={openApplicationsForCompany}
-          onInspectApplicationsForPosition={openApplicationsForPosition}
-        />
-      )}
+        {activeTab === 'admin-companies' && (
+          <AdminCompaniesTab
+            key={companyPresetId}
+            companySummaries={companySummaries}
+            positions={positions}
+            serverTime={serverTime}
+            initialCompanyId={companyPresetId}
+            busyPositionId={busyPositionId}
+            onInspectPosition={setDetailPosition}
+            onApprovePosition={(pos) => void handleApprovePosition(pos)}
+            onRequestRejectPosition={(pos) => {
+              setRejectTarget(pos);
+              setRejectReason('');
+            }}
+            onInspectApplicationsForCompany={openApplicationsForCompany}
+            onInspectApplicationsForPosition={openApplicationsForPosition}
+          />
+        )}
 
-      {activeTab === 'admin-accounts' && (
-        <AdminAccountsTab companySummaries={companySummaries} students={students} />
-      )}
+        {activeTab === 'admin-accounts' && (
+          <AdminAccountsTab companySummaries={companySummaries} students={students} />
+        )}
 
-      {activeTab === 'admin-periods' && (
-        <AdminPeriodsTab periods={periods} serverTime={serverTime} onRefresh={onRefresh} />
-      )}
+        {activeTab === 'admin-periods' && (
+          <AdminPeriodsTab periods={periods} serverTime={serverTime} onRefresh={onRefresh} />
+        )}
 
-      {activeTab === 'admin-allocation' && (
-        <AdminAutoAllocationPanel
-          activePeriod={activePeriod}
-          availablePositions={availablePositions}
-          onRefresh={onRefresh}
-        />
-      )}
-
-      {activeTab === 'admin-allocation' && (
-        <AdminAllocationTab
-          activePeriod={activePeriod}
-          serverTime={serverTime}
-          students={students}
-          availablePositions={availablePositions}
-          allPositions={positions}
-          applications={applications}
-          placements={placements}
-          initialStudentId={allocationPresetStudentId}
-          onAllocate={handleAllocateStudent}
-          onInspectStudentCv={(student, status) => setCvPreview({ student, status })}
-        />
-      )}
+        {activeTab === 'admin-allocation' && (
+          <>
+            <AdminAutoAllocationPanel
+              activePeriod={activePeriod}
+              availablePositions={availablePositions}
+              onRefresh={onRefresh}
+            />
+            <AdminAllocationTab
+              activePeriod={activePeriod}
+              serverTime={serverTime}
+              students={students}
+              availablePositions={availablePositions}
+              allPositions={positions}
+              applications={applications}
+              placements={placements}
+              initialStudentId={allocationPresetStudentId}
+              onAllocate={handleAllocateStudent}
+              onInspectStudentCv={(student, status) => setCvPreview({ student, status })}
+            />
+          </>
+        )}
+      </AnimatedTabPanel>
 
       {/* Position Detail Modal */}
       {detailPosition && (

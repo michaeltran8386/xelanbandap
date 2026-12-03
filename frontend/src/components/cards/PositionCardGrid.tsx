@@ -258,7 +258,7 @@ export function PositionCardGrid({
           <article
             key={pos.id}
             data-testid={`position-card-${pos.id}`}
-            className={`flex flex-col justify-between rounded-xl border bg-white p-4 shadow-xs transition-shadow duration-150 hover:shadow-md ${cardSelectionBorder}`}
+            className={`ojt-position-card flex flex-col justify-between rounded-xl border bg-white p-4 shadow-xs ${cardSelectionBorder}`}
           >
             <div>
               {/* Header: Company, Status, Selection Pill */}

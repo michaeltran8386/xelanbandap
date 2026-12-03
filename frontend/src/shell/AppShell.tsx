@@ -29,7 +29,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ojtApiClient, type ApplicationListData, type AuthContext } from '../api/ojt-client';
 import type {
   AnyApplicationRecord,
@@ -234,6 +234,24 @@ export function AppShell({
   const [activeTab, setActiveTab] = useState<string>(
     () => ROLE_TABS[sessionUser?.role ?? auth.role][0].id,
   );
+  const navRef = useRef<HTMLElement>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [tabIndicator, setTabIndicator] = useState({ left: 0, width: 0, ready: false });
+
+  useLayoutEffect(() => {
+    const updateIndicator = () => {
+      const btn = tabRefs.current[activeTab];
+      if (!btn || btn.offsetWidth === 0) return;
+      setTabIndicator({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true });
+    };
+
+    updateIndicator();
+    const navEl = navRef.current;
+    if (!navEl || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateIndicator);
+    observer.observe(navEl);
+    return () => observer.disconnect();
+  }, [activeTab, auth.role]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null); // mock network state for retry UX
   const isStudent = auth.role === 'STUDENT';
@@ -530,15 +548,46 @@ export function AppShell({
           </div>
         </div>
         <div className="workspace-bar">
-          <nav aria-label="Điều hướng chính" className="workspace-nav">
-            {visibleTabs.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
-              aria-current={activeTab === tab.id ? 'page' : undefined} data-testid={`nav-tab-${tab.id}`}>
-              {tab.id === 'sv-find' || tab.id === 'dv-positions'
-                ? <Briefcase size={16} aria-hidden="true" />
-                : tab.id === 'dv-interviews'
-                  ? <CalendarDays size={16} aria-hidden="true" />
-                  : <FileText size={16} aria-hidden="true" />}{tab.label}
-            </button>)}
+          <nav
+            ref={navRef}
+            aria-label="Điều hướng chính"
+            data-indicator-ready={tabIndicator.ready ? 'true' : undefined}
+            className="workspace-nav"
+          >
+            {visibleTabs.map((tab) => (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                type="button"
+                onClick={(event) => {
+                  setActiveTab(tab.id);
+                  event.currentTarget.scrollIntoView?.({
+                    behavior: 'smooth',
+                    inline: 'nearest',
+                    block: 'nearest',
+                  });
+                }}
+                aria-current={activeTab === tab.id ? 'page' : undefined}
+                data-testid={`nav-tab-${tab.id}`}
+              >
+                {tab.id === 'sv-find' || tab.id === 'dv-positions'
+                  ? <Briefcase size={16} aria-hidden="true" />
+                  : tab.id === 'dv-interviews'
+                    ? <CalendarDays size={16} aria-hidden="true" />
+                    : <FileText size={16} aria-hidden="true" />}{tab.label}
+              </button>
+            ))}
+            <span
+              aria-hidden="true"
+              className="workspace-tab-indicator"
+              style={{
+                width: `${tabIndicator.width}px`,
+                transform: `translate3d(${tabIndicator.left}px, 0, 0)`,
+                opacity: tabIndicator.ready ? 1 : 0,
+              }}
+            />
           </nav>
           {sessionUser && onLogout ? (
             <div className="session-user-bar" data-testid="session-user-bar">

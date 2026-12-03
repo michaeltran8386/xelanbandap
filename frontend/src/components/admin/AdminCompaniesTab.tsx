@@ -81,7 +81,7 @@ export function AdminCompaniesTab({
             return (
               <article
                 key={company.profile.id}
-                className={`flex flex-col justify-between rounded-xl border bg-white p-5 shadow-xs transition ${
+                className={`ojt-card-lift flex flex-col justify-between rounded-xl border bg-white p-5 shadow-xs ${
                   isSelected ? 'border-[#002941] ring-1 ring-[#002941]' : 'border-[#DCE7EC]'
                 }`}
               >

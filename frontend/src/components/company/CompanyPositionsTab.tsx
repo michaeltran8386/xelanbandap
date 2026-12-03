@@ -382,7 +382,7 @@ export function CompanyPositionsTab({
       {formFeedback && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-[#B6DFED] bg-[#EEF5F7] px-4 py-3 text-xs font-semibold text-[#002941]"
+          className="ojt-banner-enter flex items-center justify-between gap-3 rounded-xl border border-[#B6DFED] bg-[#EEF5F7] px-4 py-3 text-xs font-semibold text-[#002941]"
         >
           <span>{formFeedback}</span>
           <button
@@ -464,7 +464,7 @@ export function CompanyPositionsTab({
                   <article
                     key={pos.id}
                     data-testid={`company-position-card-${pos.id}`}
-                    className={`rounded-xl border bg-white p-5 shadow-xs ${
+                    className={`ojt-card-lift rounded-xl border bg-white p-5 shadow-xs ${
                       editingPos?.id === pos.id
                         ? 'border-[#002941] ring-2 ring-[#002941]/15'
                         : pos.status === 'REJECTED'
@@ -646,8 +646,9 @@ export function CompanyPositionsTab({
         {/* Right 5 cols: Create / Edit Position Form + Notifications */}
         <aside className="space-y-5 lg:col-span-5">
           <section
+            key={editingPos?.id ?? 'new'}
             aria-label="Form tạo mới hoặc chỉnh sửa tin tuyển dụng"
-            className="rounded-xl border border-[#DCE7EC] bg-white p-5 shadow-xs"
+            className="ojt-panel-reveal rounded-xl border border-[#DCE7EC] bg-white p-5 shadow-xs"
           >
             <div className="flex items-center justify-between gap-2 border-b border-[#DCE7EC] pb-3">
               <div>

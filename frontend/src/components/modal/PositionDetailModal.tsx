@@ -27,15 +27,18 @@ export function OjtDialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
+      onClick={(event) => {
+        if (event.target === ref.current && !busy) onClose();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) onClose();
       }}
-      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl rounded-2xl bg-white p-5 text-[#002941] shadow-2xl backdrop:bg-[#002941]/45 sm:p-6"
+      className="ojt-dialog m-0 mt-auto max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-2xl bg-white p-5 text-[#002941] shadow-2xl sm:m-auto sm:w-[calc(100%-2rem)] sm:max-w-xl sm:rounded-2xl sm:p-6"
     >
-      <div className="mb-4 flex items-start justify-between gap-4">
+      <div className="mb-4 flex items-start justify-between gap-4 border-b border-[#DCE7EC]/60 pb-3">
         <h2 id={titleId} className="text-xl font-bold">{title}</h2>
-        <button type="button" aria-label="Đóng" disabled={busy} onClick={onClose} className="rounded-lg px-3 py-1 hover:bg-slate-100">✕</button>
+        <button type="button" aria-label="Đóng" disabled={busy} onClick={onClose} className="rounded-lg px-3 py-1 text-[#506B79] hover:bg-[#EEF5F7] hover:text-[#002941]">✕</button>
       </div>
       {children}
     </dialog>

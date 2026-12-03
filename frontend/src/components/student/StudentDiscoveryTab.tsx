@@ -94,7 +94,7 @@ export function StudentDiscoveryTab({
             type="button"
             onClick={() => setSelectedCompanyId('ALL')}
             aria-pressed={selectedCompanyId === 'ALL'}
-            className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
+            className={`ojt-card-lift flex flex-col justify-between rounded-xl border p-4 text-left ${
               selectedCompanyId === 'ALL'
                 ? 'border-[#002941] bg-white ring-2 ring-[#002941]/15'
                 : 'border-[#DCE7EC] bg-white hover:border-[#5B8797]'
@@ -124,7 +124,7 @@ export function StudentDiscoveryTab({
                 type="button"
                 onClick={() => setSelectedCompanyId(item.profile.id)}
                 aria-pressed={isSelected}
-                className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-all ${
+                className={`ojt-card-lift flex flex-col justify-between rounded-xl border p-4 text-left ${
                   isSelected
                     ? 'border-[#002941] bg-white ring-2 ring-[#002941]/15'
                     : 'border-[#DCE7EC] bg-white hover:border-[#5B8797]'
@@ -165,7 +165,7 @@ export function StudentDiscoveryTab({
         <div
           role="region"
           aria-label="Nguyện vọng đã chọn"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B6DFED] bg-[#EEF5F7] px-4 py-3 text-sm text-[#002941]"
+          className="ojt-banner-enter flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B6DFED] bg-[#EEF5F7] px-4 py-3 text-sm text-[#002941]"
         >
           <div className="space-y-1">
             <p>

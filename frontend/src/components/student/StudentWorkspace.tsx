@@ -17,12 +17,14 @@ import type {
   AnyInterviewRecord,
   StatusCardWorkflowTrigger,
 } from '../cards/ApplicationStatusCards';
+import { AnimatedTabPanel } from '../shared/AnimatedTabPanel';
 import { StudentSnapshotCvDialog } from '../shared/StudentSnapshotCvDialog';
 import { StudentDashboardTab } from './StudentDashboardTab';
 import { StudentDiscoveryTab } from './StudentDiscoveryTab';
 import { StudentProfileFormTab } from './StudentProfileFormTab';
 
 export type StudentTabId = 'sv-home' | 'sv-find' | 'sv-profile';
+const STUDENT_TAB_ORDER: readonly StudentTabId[] = ['sv-home', 'sv-find', 'sv-profile'];
 
 export interface StudentWorkspaceProps {
   activeTab: StudentTabId;
@@ -85,61 +87,63 @@ export function StudentWorkspace({
 
   return (
     <div data-testid="student-workspace" className="space-y-6">
-      {activeTab === 'sv-home' && (
-        <StudentDashboardTab
-          student={student}
-          serverTime={serverTime}
-          hasSubmitted={hasSubmitted}
-          periodStatus={periodStatus}
-          activePeriod={activePeriod}
-          positions={positions}
-          applications={applications}
-          interviews={interviews}
-          invitations={invitations}
-          placements={placements}
-          notifications={notifications}
-          onMarkNotificationRead={onMarkNotificationRead}
-          onTriggerAction={onTriggerAction}
-          onOpenDiscovery={() => onChangeTab('sv-find')}
-          onOpenProfileForm={() => onChangeTab('sv-profile')}
-          onInspectSnapshot={() => setInspectingCv(true)}
-        />
-      )}
+      <AnimatedTabPanel activeKey={activeTab} order={STUDENT_TAB_ORDER}>
+        {activeTab === 'sv-home' && (
+          <StudentDashboardTab
+            student={student}
+            serverTime={serverTime}
+            hasSubmitted={hasSubmitted}
+            periodStatus={periodStatus}
+            activePeriod={activePeriod}
+            positions={positions}
+            applications={applications}
+            interviews={interviews}
+            invitations={invitations}
+            placements={placements}
+            notifications={notifications}
+            onMarkNotificationRead={onMarkNotificationRead}
+            onTriggerAction={onTriggerAction}
+            onOpenDiscovery={() => onChangeTab('sv-find')}
+            onOpenProfileForm={() => onChangeTab('sv-profile')}
+            onInspectSnapshot={() => setInspectingCv(true)}
+          />
+        )}
 
-      {activeTab === 'sv-find' && (
-        <StudentDiscoveryTab
-          companies={companies}
-          positions={positions}
-          filters={filters}
-          onFilterChange={onFilterChange}
-          defaultStudentMajor={defaultStudentMajor}
-          serverTime={serverTime}
-          hasSubmitted={hasSubmitted}
-          selectedNv1={selectedNv1}
-          selectedNv2={selectedNv2}
-          onSelectPosition={onSelectPosition}
-          onSelectPreference={onSelectPreference}
-          onClearPreferences={onClearPreferences}
-          onOpenSubmitModal={onOpenSubmitModal}
-          onOpenProfileForm={() => onChangeTab('sv-profile')}
-        />
-      )}
+        {activeTab === 'sv-find' && (
+          <StudentDiscoveryTab
+            companies={companies}
+            positions={positions}
+            filters={filters}
+            onFilterChange={onFilterChange}
+            defaultStudentMajor={defaultStudentMajor}
+            serverTime={serverTime}
+            hasSubmitted={hasSubmitted}
+            selectedNv1={selectedNv1}
+            selectedNv2={selectedNv2}
+            onSelectPosition={onSelectPosition}
+            onSelectPreference={onSelectPreference}
+            onClearPreferences={onClearPreferences}
+            onOpenSubmitModal={onOpenSubmitModal}
+            onOpenProfileForm={() => onChangeTab('sv-profile')}
+          />
+        )}
 
-      {activeTab === 'sv-profile' && (
-        <StudentProfileFormTab
-          student={student}
-          activePeriod={activePeriod}
-          serverTime={serverTime}
-          hasSubmitted={hasSubmitted}
-          applications={applications}
-          selectedNv1={selectedNv1}
-          selectedNv2={selectedNv2}
-          onInspectCv={() => setInspectingCv(true)}
-          onOpenDiscovery={() => onChangeTab('sv-find')}
-          onOpenDashboard={() => onChangeTab('sv-home')}
-          onOpenSubmitModal={onOpenSubmitModal}
-        />
-      )}
+        {activeTab === 'sv-profile' && (
+          <StudentProfileFormTab
+            student={student}
+            activePeriod={activePeriod}
+            serverTime={serverTime}
+            hasSubmitted={hasSubmitted}
+            applications={applications}
+            selectedNv1={selectedNv1}
+            selectedNv2={selectedNv2}
+            onInspectCv={() => setInspectingCv(true)}
+            onOpenDiscovery={() => onChangeTab('sv-find')}
+            onOpenDashboard={() => onChangeTab('sv-home')}
+            onOpenSubmitModal={onOpenSubmitModal}
+          />
+        )}
+      </AnimatedTabPanel>
 
       {inspectingCv && activeProfile && (
         <StudentSnapshotCvDialog

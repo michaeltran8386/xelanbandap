@@ -15,7 +15,8 @@
   --surface: #fff;
   --muted: #506b79;
   --line: #dce7ec;
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --ease: var(--ease-out);
   color: var(--ink);
@@ -44,7 +45,16 @@ select {
 }
 
 button {
-  transition: background-color 150ms var(--ease), border-color 150ms var(--ease), box-shadow 150ms var(--ease);
+  transition:
+    background-color 150ms var(--ease),
+    border-color 150ms var(--ease),
+    color 150ms var(--ease),
+    box-shadow 150ms var(--ease),
+    transform 120ms var(--ease);
+}
+
+button:not(:disabled):active {
+  transform: scale(0.985);
 }
 
 button:disabled {
@@ -213,6 +223,7 @@ select:focus-visible {
 }
 
 .workspace-nav {
+  position: relative;
   display: flex;
   gap: 14px;
   align-self: stretch;
@@ -223,6 +234,21 @@ select:focus-visible {
 
 .workspace-nav::-webkit-scrollbar {
   display: none;
+}
+
+.workspace-tab-indicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--ink);
+  pointer-events: none;
+  transition:
+    transform 240ms var(--ease-spring),
+    width 240ms var(--ease-spring),
+    opacity 150ms var(--ease);
+  will-change: transform, width;
 }
 
 .workspace-nav button {
@@ -238,9 +264,13 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-.workspace-nav button[aria-current] {
+.workspace-nav:not([data-indicator-ready="true"]) button[aria-current] {
   color: var(--ink);
   border-bottom-color: var(--ink);
+}
+
+.workspace-nav[data-indicator-ready="true"] button[aria-current] {
+  color: var(--ink);
 }
 
 .workspace-nav button:hover {
@@ -493,6 +523,7 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 28px;
+  overflow-x: clip;
 }
 
 .overview {
@@ -768,7 +799,10 @@ select:focus-visible {
 }
 
 .ojt-position-card {
-  transition: transform 150ms var(--ease-out), border-color 150ms var(--ease-out);
+  transition:
+    transform 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
 }
 
 .ojt-position-card:active {
@@ -779,6 +813,150 @@ select:focus-visible {
   .ojt-position-card:hover {
     transform: translateY(-2px);
     border-color: #5b8797;
+    box-shadow: 0 10px 24px rgba(0, 41, 65, 0.07);
+  }
+}
+
+/* Interactive surfaces & stateful transitions */
+.ojt-card-lift {
+  transition:
+    transform 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    background-color 180ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ojt-card-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(0, 41, 65, 0.08);
+  }
+}
+
+.ojt-tab-panel {
+  will-change: transform, opacity;
+}
+
+.ojt-tab-panel[data-direction="forward"] {
+  animation: ojtTabEnterForward 220ms var(--ease-out) both;
+}
+
+.ojt-tab-panel[data-direction="backward"] {
+  animation: ojtTabEnterBackward 220ms var(--ease-out) both;
+}
+
+.ojt-tab-panel[data-direction="fade"] {
+  animation: ojtTabEnterFade 200ms var(--ease-out) both;
+}
+
+.ojt-panel-reveal {
+  animation: ojtPanelReveal 200ms var(--ease-out) both;
+}
+
+.ojt-banner-enter {
+  animation: ojtBannerEnter 180ms var(--ease-out) both;
+}
+
+@keyframes ojtTabEnterForward {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ojtTabEnterBackward {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ojtTabEnterFade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ojtPanelReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ojtBannerEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Native <dialog class="ojt-dialog"> entry & backdrop blur */
+dialog.ojt-dialog[open] {
+  animation: ojtDialogInMobile 240ms var(--ease-drawer) both;
+}
+
+dialog.ojt-dialog[open]::backdrop {
+  background: rgba(0, 41, 65, 0.45);
+  backdrop-filter: blur(3px);
+  animation: ojtBackdropIn 180ms var(--ease-out) both;
+}
+
+@media (min-width: 640px) {
+  dialog.ojt-dialog[open] {
+    animation: ojtDialogInDesktop 220ms var(--ease-spring) both;
+  }
+}
+
+@keyframes ojtDialogInMobile {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ojtDialogInDesktop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ojtBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -1063,7 +1241,11 @@ select:focus-visible {
     scroll-behavior: auto !important;
   }
 
+  button:not(:disabled):active,
+  .ojt-card-lift:hover,
+  .ojt-position-card:hover,
+  .ojt-position-card:active,
   .hover\:-translate-y-0\.5:hover {
-    transform: none;
+    transform: none !important;
   }
 }

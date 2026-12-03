@@ -11,12 +11,14 @@ import type {
   AnyInterviewRecord,
   StatusCardWorkflowTrigger,
 } from '../cards/ApplicationStatusCards';
+import { AnimatedTabPanel } from '../shared/AnimatedTabPanel';
 import { StudentSnapshotCvDialog } from '../shared/StudentSnapshotCvDialog';
 import { CompanyCandidatesTab } from './CompanyCandidatesTab';
 import { CompanyInterviewsPlacementsTab } from './CompanyInterviewsPlacementsTab';
 import { CompanyPositionsTab } from './CompanyPositionsTab';
 
 export type CompanyTabId = 'dv-positions' | 'dv-candidates' | 'dv-interviews';
+const COMPANY_TAB_ORDER: readonly CompanyTabId[] = ['dv-positions', 'dv-candidates', 'dv-interviews'];
 
 export interface CompanyWorkspaceProps {
   activeTab: CompanyTabId;
@@ -64,52 +66,54 @@ export function CompanyWorkspace({
 
   return (
     <div data-testid="company-workspace" className="space-y-6">
-      {activeTab === 'dv-positions' && (
-        <CompanyPositionsTab
-          activePeriod={activePeriod}
-          serverTime={serverTime}
-          positions={positions}
-          applications={applications}
-          notifications={notifications}
-          focusFormNonce={focusFormNonce}
-          onSelectPositionDetail={onSelectPositionDetail}
-          onViewCandidatesForPosition={(posId) => {
-            setSelectedPositionId(posId);
-            onChangeTab('dv-candidates');
-          }}
-          onMarkNotificationRead={onMarkNotificationRead}
-          onRefresh={onRefresh}
-        />
-      )}
+      <AnimatedTabPanel activeKey={activeTab} order={COMPANY_TAB_ORDER}>
+        {activeTab === 'dv-positions' && (
+          <CompanyPositionsTab
+            activePeriod={activePeriod}
+            serverTime={serverTime}
+            positions={positions}
+            applications={applications}
+            notifications={notifications}
+            focusFormNonce={focusFormNonce}
+            onSelectPositionDetail={onSelectPositionDetail}
+            onViewCandidatesForPosition={(posId) => {
+              setSelectedPositionId(posId);
+              onChangeTab('dv-candidates');
+            }}
+            onMarkNotificationRead={onMarkNotificationRead}
+            onRefresh={onRefresh}
+          />
+        )}
 
-      {activeTab === 'dv-candidates' && (
-        <CompanyCandidatesTab
-          serverTime={serverTime}
-          positions={positions}
-          applications={applications}
-          interviews={interviews}
-          invitations={invitations}
-          placements={placements}
-          selectedPositionId={selectedPositionId}
-          onSelectPositionId={setSelectedPositionId}
-          onInspectCandidateCv={setInspectingApp}
-          onTriggerAction={onTriggerAction}
-          onRefresh={onRefresh}
-        />
-      )}
+        {activeTab === 'dv-candidates' && (
+          <CompanyCandidatesTab
+            serverTime={serverTime}
+            positions={positions}
+            applications={applications}
+            interviews={interviews}
+            invitations={invitations}
+            placements={placements}
+            selectedPositionId={selectedPositionId}
+            onSelectPositionId={setSelectedPositionId}
+            onInspectCandidateCv={setInspectingApp}
+            onTriggerAction={onTriggerAction}
+            onRefresh={onRefresh}
+          />
+        )}
 
-      {activeTab === 'dv-interviews' && (
-        <CompanyInterviewsPlacementsTab
-          serverTime={serverTime}
-          positions={positions}
-          applications={applications}
-          interviews={interviews}
-          invitations={invitations}
-          placements={placements}
-          onTriggerAction={onTriggerAction}
-          onRefresh={onRefresh}
-        />
-      )}
+        {activeTab === 'dv-interviews' && (
+          <CompanyInterviewsPlacementsTab
+            serverTime={serverTime}
+            positions={positions}
+            applications={applications}
+            interviews={interviews}
+            invitations={invitations}
+            placements={placements}
+            onTriggerAction={onTriggerAction}
+            onRefresh={onRefresh}
+          />
+        )}
+      </AnimatedTabPanel>
 
       {inspectingApp && (
         <StudentSnapshotCvDialog

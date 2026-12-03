@@ -281,7 +281,7 @@ export function LoginPage({
 
       {/* Main Split Container */}
       <main className="mx-auto flex w-full max-w-[1120px] flex-1 items-center px-4 py-8 sm:px-6 lg:py-12">
-        <div className="grid w-full grid-cols-1 overflow-hidden rounded-2xl border border-[#DCE7EC] bg-white shadow-[0_16px_40px_rgba(0,41,65,0.08)] lg:grid-cols-12">
+        <div className="ojt-panel-reveal grid w-full grid-cols-1 overflow-hidden rounded-2xl border border-[#DCE7EC] bg-white shadow-[0_16px_40px_rgba(0,41,65,0.08)] lg:grid-cols-12">
           {/* Left Panel: Dark Navy Institutional Overview */}
           <section
             aria-label="Giới thiệu hệ thống và 3 vai trò"
@@ -338,7 +338,7 @@ export function LoginPage({
           {/* Right Panel: Login Form OR First-Time Google Student Onboarding */}
           <section aria-label="Biểu mẫu đăng nhập" className="p-7 sm:p-9 lg:col-span-7">
             {pendingOnboarding ? (
-              <div className="max-w-md" data-testid="google-onboarding-section">
+              <div key="onboarding" className="ojt-panel-reveal max-w-md" data-testid="google-onboarding-section">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#B6DFED]/55 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-[#002941]">
                   Lần đầu đăng nhập Google · Bước 2/2
                 </span>
@@ -366,7 +366,7 @@ export function LoginPage({
                 {errorMessage && (
                   <div
                     role="alert"
-                    className="mt-5 flex items-start gap-2.5 rounded-xl border border-[#FD6E6E]/45 bg-[#FFF4F3] px-4 py-3 text-sm text-[#9F2C2C]"
+                    className="ojt-banner-enter mt-5 flex items-start gap-2.5 rounded-xl border border-[#FD6E6E]/45 bg-[#FFF4F3] px-4 py-3 text-sm text-[#9F2C2C]"
                   >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{errorMessage}</span>
@@ -455,7 +455,7 @@ export function LoginPage({
                 </form>
               </div>
             ) : (
-              <div className="max-w-md">
+              <div key="login" className="ojt-panel-reveal max-w-md">
                 <h2 className="text-xl font-bold tracking-tight text-[#002941]">
                   Đăng nhập tài khoản
                 </h2>
@@ -466,7 +466,7 @@ export function LoginPage({
                 {errorMessage && (
                   <div
                     role="alert"
-                    className="mt-5 flex items-start gap-2.5 rounded-xl border border-[#FD6E6E]/45 bg-[#FFF4F3] px-4 py-3 text-sm text-[#9F2C2C]"
+                    className="ojt-banner-enter mt-5 flex items-start gap-2.5 rounded-xl border border-[#FD6E6E]/45 bg-[#FFF4F3] px-4 py-3 text-sm text-[#9F2C2C]"
                   >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{errorMessage}</span>
@@ -476,7 +476,7 @@ export function LoginPage({
                 {presetHint && !errorMessage && (
                   <div
                     role="status"
-                    className="mt-5 rounded-xl border border-[#B6DFED] bg-[#EEF5F7] px-4 py-2.5 text-xs font-medium text-[#002941]"
+                    className="ojt-banner-enter mt-5 rounded-xl border border-[#B6DFED] bg-[#EEF5F7] px-4 py-2.5 text-xs font-medium text-[#002941]"
                   >
                     {presetHint}
                   </div>
@@ -597,7 +597,7 @@ export function LoginPage({
                         type="button"
                         onClick={() => handleApplyPreset(preset)}
                         data-testid={`demo-preset-${preset.userId}`}
-                        className="flex flex-col items-start rounded-xl border border-[#DCE7EC] bg-[#F4F8FA] p-3 text-left transition-colors hover:border-[#002941]/40 hover:bg-[#EEF5F7]"
+                        className="ojt-card-lift flex flex-col items-start rounded-xl border border-[#DCE7EC] bg-[#F4F8FA] p-3 text-left hover:border-[#002941]/40 hover:bg-[#EEF5F7]"
                       >
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#002941]">
                           {getRoleIcon(preset.role)}

@@ -9,7 +9,6 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock3,
-  ExternalLink,
   Eye,
   FileText,
   MailCheck,
@@ -19,7 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { ojtApiClient } from '../../api/ojt-client';
+import { isUploadedCvUrl, ojtApiClient } from '../../api/ojt-client';
 import type {
   AnyApplicationRecord,
   AnyInterviewRecord,
@@ -32,6 +31,7 @@ import {
   INTERVIEW_STATUS_LABELS,
   INVITATION_STATUS_LABELS,
 } from '../shared/ojt-ui-helpers';
+import { CvOpenButton } from '../shared/CvOpenButton';
 
 export interface CompanyCandidatesTabProps {
   serverTime: string;
@@ -609,15 +609,16 @@ export function CompanyCandidatesTab({
                     <Eye size={13} aria-hidden="true" />
                     Xem chi tiết hồ sơ
                   </button>
-                  <a
-                    href={activeApp.snapshot.cvFileUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE7EC] bg-white px-3 py-1.5 font-bold text-[#002941] hover:bg-[#EEF5F7]"
-                  >
-                    <ExternalLink size={13} aria-hidden="true" />
-                    Mở tệp CV
-                  </a>
+                  {isUploadedCvUrl(activeApp.snapshot.cvFileUrl) ? (
+                    <CvOpenButton
+                      cvFileUrl={activeApp.snapshot.cvFileUrl}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#DCE7EC] bg-white px-3 py-1.5 font-bold text-[#002941] hover:bg-[#EEF5F7] disabled:opacity-60"
+                    />
+                  ) : (
+                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-semibold text-amber-900">
+                      Sinh viên chưa tải CV
+                    </span>
+                  )}
                 </div>
               </div>
 

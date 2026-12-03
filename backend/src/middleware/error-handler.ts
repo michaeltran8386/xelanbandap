@@ -112,6 +112,14 @@ export function createErrorHandler(getNow: () => Date = () => new Date()) {
       return;
     }
 
+    const bodyErr = err as { type?: string; status?: number };
+    if (bodyErr?.type === 'entity.too.large') {
+      res
+        .status(413)
+        .json(buildErrorResponse('BAD_REQUEST', 'Tệp vượt quá dung lượng cho phép (5 MB)', undefined, serverTime));
+      return;
+    }
+
     if (err instanceof SyntaxError && 'body' in err) {
       res
         .status(400)

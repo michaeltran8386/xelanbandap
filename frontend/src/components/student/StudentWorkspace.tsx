@@ -1,5 +1,6 @@
 import type {
   ApplicationPriority,
+  CompanyProfile,
   InvitationItem,
   MajorCode,
   NotificationItem,
@@ -7,6 +8,7 @@ import type {
   PlacementItem,
   PositionFilterState,
   PositionItem,
+  StudentPeriodStatus,
   StudentProfile,
 } from '@shared/contracts/ojt-contract';
 import { useState } from 'react';
@@ -30,6 +32,8 @@ export interface StudentWorkspaceProps {
   activePeriod: OjtPeriod | null;
   serverTime: string;
   hasSubmitted: boolean;
+  periodStatus: StudentPeriodStatus;
+  companies: ReadonlyArray<CompanyProfile>;
   positions: ReadonlyArray<PositionItem>;
   filters: PositionFilterState;
   onFilterChange: (nextFilters: PositionFilterState) => void;
@@ -56,6 +60,8 @@ export function StudentWorkspace({
   activePeriod,
   serverTime,
   hasSubmitted,
+  periodStatus,
+  companies,
   positions,
   filters,
   onFilterChange,
@@ -84,6 +90,8 @@ export function StudentWorkspace({
           student={student}
           serverTime={serverTime}
           hasSubmitted={hasSubmitted}
+          periodStatus={periodStatus}
+          activePeriod={activePeriod}
           positions={positions}
           applications={applications}
           interviews={interviews}
@@ -100,6 +108,7 @@ export function StudentWorkspace({
 
       {activeTab === 'sv-find' && (
         <StudentDiscoveryTab
+          companies={companies}
           positions={positions}
           filters={filters}
           onFilterChange={onFilterChange}

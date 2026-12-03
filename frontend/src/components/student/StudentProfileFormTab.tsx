@@ -7,8 +7,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Compass,
-  Eye,
-  FileText,
   Info,
   Send,
   ShieldCheck,
@@ -16,6 +14,8 @@ import {
 import { useState } from 'react';
 import type { AnyApplicationRecord } from '../cards/ApplicationStatusCards';
 import { computeDeadlineUrgency } from '../cards/PositionCardGrid';
+import { StudentCvUploader } from './StudentCvUploader';
+import { StudentEditableFields } from './StudentEditableFields';
 import { formatDateTimeVi, MAJOR_LABELS } from '../shared/ojt-ui-helpers';
 
 export interface StudentProfileFormTabProps {
@@ -40,7 +40,6 @@ export function StudentProfileFormTab({
   applications,
   selectedNv1,
   selectedNv2,
-  onInspectCv,
   onOpenDiscovery,
   onOpenDashboard,
   onOpenSubmitModal,
@@ -48,7 +47,8 @@ export function StudentProfileFormTab({
   const [coverNote, setCoverNote] = useState('');
   const [acknowledgedSnapshot, setAcknowledgedSnapshot] = useState(false);
 
-  const activeProfile = applications[0]?.snapshot ?? student;
+  // After submitting, show the locked snapshot (what companies received); otherwise the live profile.
+  const activeProfile = (hasSubmitted ? applications[0]?.snapshot : undefined) ?? student;
   const submittedAt = applications[0]?.submittedAt;
 
   if (!activeProfile) {
@@ -84,7 +84,7 @@ export function StudentProfileFormTab({
               Thông tin cá nhân &amp; Tệp CV PDF
             </h2>
             <p className="mt-0.5 text-xs text-[#5B8797]">
-              Thông tin và tệp CV được đồng bộ từ hồ sơ đào tạo để chụp cố định khi nộp đơn.
+              Cập nhật số điện thoại, kỹ năng, GPA (không bắt buộc) và CV trước khi nộp. Khi nộp, hồ sơ được chụp cố định gửi doanh nghiệp.
             </p>
           </div>
           {hasSubmitted && submittedAt && (
@@ -127,20 +127,6 @@ export function StudentProfileFormTab({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#334E5C]">GPA tích lũy</label>
-            <input
-              type="text"
-              readOnly
-              value={
-                activeProfile.gpa !== undefined
-                  ? `${activeProfile.gpa.toFixed(2)} / 4.00`
-                  : 'Chưa có'
-              }
-              className="mt-1 w-full rounded-lg border border-[#DCE7EC] bg-[#F4F8FA] px-3 py-2 text-sm font-semibold text-[#002941] tabular-nums"
-            />
-          </div>
-
-          <div>
             <label className="block text-xs font-bold text-[#334E5C]">Email sinh viên</label>
             <input
               type="email"
@@ -150,61 +136,9 @@ export function StudentProfileFormTab({
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-[#334E5C]">Số điện thoại</label>
-            <input
-              type="tel"
-              readOnly
-              value={activeProfile.phone}
-              className="mt-1 w-full rounded-lg border border-[#DCE7EC] bg-[#F4F8FA] px-3 py-2 text-sm text-[#002941] tabular-nums"
-            />
-          </div>
+          <StudentEditableFields profile={activeProfile} locked={hasSubmitted} />
 
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-bold text-[#334E5C]">Kỹ năng chuyên môn</label>
-            <div className="mt-1.5 flex flex-wrap gap-1.5 rounded-lg border border-[#DCE7EC] bg-[#F4F8FA] p-2.5">
-              {activeProfile.skills.map((skill) => (
-                <span
-                  key={skill}
-                  className="rounded-md border border-[#DCE7EC] bg-white px-2.5 py-1 text-xs font-semibold text-[#002941]"
-                >
-                  {skill}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="sm:col-span-2">
-            <p className="text-xs font-bold text-[#334E5C]">
-              File CV PDF đính kèm (tối đa 5 MB)
-            </p>
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#5B8797] bg-[#F4F8FA] p-4">
-              <div className="flex items-center gap-3">
-                <div className="grid h-10 w-10 place-items-center rounded-lg bg-white text-[#9F2C2C] shadow-xs">
-                  <FileText size={20} aria-hidden="true" />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-[#002941]">
-                    {activeProfile.cvFileName}
-                  </p>
-                  <p className="text-xs text-[#5B8797] tabular-nums">
-                    PDF · {(activeProfile.cvSizeBytes / 1024 / 1024).toFixed(2)} MB ·{' '}
-                    <span className={isCvValid ? 'font-semibold text-emerald-700' : 'font-semibold text-[#9F2C2C]'}>
-                      {isCvValid ? 'Đạt chuẩn hợp lệ' : 'Không hợp lệ (yêu cầu PDF ≤ 5 MB)'}
-                    </span>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onInspectCv}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE7EC] bg-white px-3 py-2 text-xs font-bold text-[#002941] hover:bg-[#EEF5F7]"
-              >
-                <Eye size={14} aria-hidden="true" />
-                Xem trước CV PDF
-              </button>
-            </div>
-          </div>
+          <StudentCvUploader profile={activeProfile} locked={hasSubmitted} />
 
           {!hasSubmitted && (
             <div className="sm:col-span-2">

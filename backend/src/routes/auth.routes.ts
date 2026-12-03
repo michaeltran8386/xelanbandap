@@ -1,23 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import {
+  ChangePasswordPayloadSchema,
+  CreateAccountPayloadSchema,
   GoogleCompleteOnboardingPayloadSchema,
   GoogleLoginPayloadSchema,
   LoginPayloadSchema,
+  UpdateAccountPayloadSchema,
+  type AccountCredentialResult,
+  type AccountSummary,
   type AuthSessionData,
   type GoogleLoginPayload,
   type GoogleLoginResponseData,
   type GooglePendingProfile,
   type LoginResponseData,
   type LogoutResponseData,
+  type StudentProfile,
 } from '../../../shared/contracts/ojt-contract.ts';
 import {
-  authenticateSeedAccount,
   buildDefaultGoogleStudentProfile,
-  findAuthUserByIdentity,
   normalizeStudentCode,
   SEED_AUTH_ACCOUNTS,
-  toAuthUser,
   type SeedAuthAccount,
 } from '../../../shared/seed/ojt-auth-accounts.ts';
 import {
@@ -25,7 +28,15 @@ import {
   issueAuthSession,
   requireRole,
   revokeAuthSession,
+  revokeSessionsForEmail,
 } from '../middleware/auth-role.ts';
+import { LoginThrottle } from '../middleware/login-throttle.ts';
+import {
+  AccountStore,
+  toAccountSummary,
+  toSessionUser,
+  type AccountRecord,
+} from '../store/account-store.ts';
 import { AppError, sendSuccess, toIsoPlus7 } from '../middleware/error-handler.ts';
 import { OjtDatabase, ojtStore } from '../store/ojt-database.ts';
 
@@ -35,7 +46,9 @@ export type GoogleCredentialVerifier = (
 
 export interface CreateAuthRouterOptions {
   store?: OjtDatabase;
-  accounts?: ReadonlyArray<SeedAuthAccount>;
+  /** Login accounts. A plain array builds an in-memory demo store (tests, in-memory mode). */
+  accounts?: AccountStore | ReadonlyArray<SeedAuthAccount>;
+  throttle?: LoginThrottle;
   googleClientId?: string;
   verifyGoogleCredential?: GoogleCredentialVerifier;
 }
@@ -162,18 +175,25 @@ export async function verifyGoogleCredentialWithGoogleApi(
 }
 
 /**
- * Authentication routes (`FR-SYS-001` / `AC-SYS-01` + Real Google Student OAuth):
- * - POST /auth/login            Email + password login
- * - POST /auth/google           Verifies Google token with Google API (AUTHENTICATED or NEEDS_STUDENT_CODE)
- * - POST /auth/google/complete  First-time student code onboarding completion
- * - POST /auth/logout           Revokes the current Bearer token if present
- * - GET  /auth/me               Returns the active AuthUser profile
+ * Authentication & account routes (`FR-SYS-001` / `AC-SYS-01` + Google Student OAuth):
+ * - POST  /auth/login                         Email + password (scrypt hashes, throttled)
+ * - POST  /auth/google                        Verifies Google token (AUTHENTICATED or NEEDS_STUDENT_CODE)
+ * - POST  /auth/google/complete               First-time student code onboarding completion
+ * - POST  /auth/change-password               Any signed-in user; ends other sessions, returns a new token
+ * - POST  /auth/logout                        Revokes the current Bearer token if present
+ * - GET   /auth/me                            Returns the active AuthUser profile
+ * - GET   /admin/accounts                     ADMIN; list accounts (never hashes)
+ * - POST  /admin/accounts                     ADMIN; create ADMIN / COMPANY / STUDENT login, temp password
+ * - POST  /admin/accounts/:id/reset-password  ADMIN; new temp password, signs the account out
+ * - PATCH /admin/accounts/:id                 ADMIN; lock / unlock / rename
  */
 export function createAuthRouter(options: CreateAuthRouterOptions = {}): Router {
   const store = options.store ?? ojtStore;
-  const runtimeAccounts: SeedAuthAccount[] = structuredClone([
-    ...(options.accounts ?? SEED_AUTH_ACCOUNTS),
-  ]);
+  const accounts =
+    options.accounts instanceof AccountStore
+      ? options.accounts
+      : AccountStore.fromSeed(options.accounts ?? SEED_AUTH_ACCOUNTS);
+  const throttle = options.throttle ?? new LoginThrottle();
   const verifyGoogle: GoogleCredentialVerifier =
     options.verifyGoogleCredential ??
     ((payload) => verifyGoogleCredentialWithGoogleApi(payload, options.googleClientId));
@@ -181,33 +201,36 @@ export function createAuthRouter(options: CreateAuthRouterOptions = {}): Router 
   const router = Router();
   const serverTime = () => toIsoPlus7(store.getNow());
 
-  router.post('/auth/login', (req, res) => {
+  const sessionUserFor = (account: AccountRecord) =>
+    toSessionUser(account, account.role === 'STUDENT' ? store.findStudentById(account.userId) : undefined);
+
+  const studentAccountFields = (student: StudentProfile) => ({
+    role: 'STUDENT' as const,
+    userId: student.id,
+    email: student.email,
+    displayName: student.fullName,
+    subtitle: `${student.studentCode} · Ngành ${student.major}`,
+    major: student.major,
+    studentCode: student.studentCode,
+  });
+
+  router.post('/auth/login', async (req, res) => {
     const payload = LoginPayloadSchema.parse(req.body);
-    const result = authenticateSeedAccount(payload.email, payload.password, runtimeAccounts);
+    const ip = req.ip ?? 'unknown';
+    throttle.assertAllowed(payload.email, ip);
+    const result = await accounts.checkLogin(payload.email, payload.password);
 
     if (!result.ok) {
       if (result.reason === 'ACCOUNT_LOCKED') {
-        throw new AppError(
-          403,
-          'FORBIDDEN',
-          'Tài khoản đã bị khóa, liên hệ Nhà trường',
-        );
+        throw new AppError(403, 'FORBIDDEN', 'Tài khoản đã bị khóa, liên hệ Nhà trường');
       }
-      throw new AppError(
-        401,
-        'UNAUTHORIZED',
-        'Email hoặc mật khẩu không đúng',
-      );
+      throttle.recordFailure(payload.email, ip);
+      throw new AppError(401, 'UNAUTHORIZED', 'Email hoặc mật khẩu không đúng');
     }
 
-    const studentProfile =
-      result.user.role === 'STUDENT'
-        ? store.findStudentById(result.user.userId)
-        : undefined;
-    const user = studentProfile
-      ? { ...result.user, studentProfile }
-      : result.user;
-
+    throttle.recordSuccess(payload.email);
+    await accounts.recordLogin(result.account.id);
+    const user = sessionUserFor(result.account);
     const token = issueAuthSession(user);
     const data: LoginResponseData = { token, user };
     sendSuccess(res, data, 200, serverTime());
@@ -216,34 +239,24 @@ export function createAuthRouter(options: CreateAuthRouterOptions = {}): Router 
   router.post('/auth/google', async (req, res) => {
     const payload = GoogleLoginPayloadSchema.parse(req.body);
     const googleProfile = await verifyGoogle(payload);
-    const existing = runtimeAccounts.find(
-      (item) => item.email.toLowerCase() === googleProfile.email,
-    );
+    let existing = accounts.findByEmail(googleProfile.email);
+    if (!existing) {
+      // Students the school imported (or onboarded before) have a profile but maybe no account yet.
+      const stored = store.findStudentByCodeOrEmail('', googleProfile.email);
+      if (stored) existing = await accounts.create(studentAccountFields(stored));
+    }
 
     if (existing) {
       if (existing.isLocked) {
-        throw new AppError(
-          403,
-          'FORBIDDEN',
-          'Tài khoản đã bị khóa, liên hệ Nhà trường',
-        );
+        throw new AppError(403, 'FORBIDDEN', 'Tài khoản đã bị khóa, liên hệ Nhà trường');
       }
       if (existing.role !== 'STUDENT') {
-        throw new AppError(
-          403,
-          'FORBIDDEN',
-          'Đăng nhập bằng Google chỉ hỗ trợ tài khoản Sinh viên',
-        );
+        throw new AppError(403, 'FORBIDDEN', 'Đăng nhập bằng Google chỉ hỗ trợ tài khoản Sinh viên');
       }
-
-      const studentProfile = store.findStudentById(existing.userId);
-      const user = toAuthUser(existing, studentProfile);
+      await accounts.recordLogin(existing.id);
+      const user = sessionUserFor(existing);
       const token = issueAuthSession(user);
-      const data: GoogleLoginResponseData = {
-        status: 'AUTHENTICATED',
-        token,
-        user,
-      };
+      const data: GoogleLoginResponseData = { status: 'AUTHENTICATED', token, user };
       sendSuccess(res, data, 200, serverTime());
       return;
     }
@@ -262,50 +275,40 @@ export function createAuthRouter(options: CreateAuthRouterOptions = {}): Router 
     const payload = GoogleCompleteOnboardingPayloadSchema.parse(req.body);
     const pending = pendingGoogleLogins.get(payload.pendingToken);
     if (!pending) {
-      throw new AppError(
-        401,
-        'UNAUTHORIZED',
-        'Phiên xác thực Google đã hết hạn, vui lòng đăng nhập lại',
-      );
+      throw new AppError(401, 'UNAUTHORIZED', 'Phiên xác thực Google đã hết hạn, vui lòng đăng nhập lại');
     }
 
     const studentCode = normalizeStudentCode(payload.studentCode);
-    const duplicateAccount = runtimeAccounts.some(
-      (item) =>
-        item.studentCode?.toUpperCase() === studentCode ||
-        item.userId === `SV_${studentCode}`,
-    );
+    const duplicateAccount = accounts
+      .list()
+      .some((a) => a.studentCode?.toUpperCase() === studentCode || a.userId === `SV_${studentCode}`);
     const existingStudent = store.findStudentByCodeOrEmail(studentCode, pending.email);
-
     if (duplicateAccount || (existingStudent && existingStudent.studentCode.toUpperCase() === studentCode)) {
-      throw new AppError(
-        409,
-        'CONFLICT_DUPLICATE_SUBMISSION',
-        'Mã số sinh viên đã tồn tại trong hệ thống',
-      );
+      throw new AppError(409, 'CONFLICT_DUPLICATE_SUBMISSION', 'Mã số sinh viên đã tồn tại trong hệ thống');
     }
 
-    const studentProfile = buildDefaultGoogleStudentProfile(
-      pending,
-      studentCode,
-      payload.major,
-    );
+    const studentProfile = buildDefaultGoogleStudentProfile(pending, studentCode, payload.major);
     const savedProfile = await store.registerGoogleStudent(studentProfile);
-
-    const newAccount: SeedAuthAccount = {
-      userId: savedProfile.id,
-      role: 'STUDENT',
-      displayName: savedProfile.fullName,
-      email: savedProfile.email,
-      password: randomUUID(),
-      subtitle: `${savedProfile.studentCode} · Ngành ${savedProfile.major}`,
-      major: savedProfile.major,
-      studentCode: savedProfile.studentCode,
-    };
-    runtimeAccounts.push(newAccount);
+    const account = await accounts.create(studentAccountFields(savedProfile));
     pendingGoogleLogins.delete(payload.pendingToken);
 
-    const user = toAuthUser(newAccount, savedProfile);
+    const user = toSessionUser(account, savedProfile);
+    const token = issueAuthSession(user);
+    const data: LoginResponseData = { token, user };
+    sendSuccess(res, data, 200, serverTime());
+  });
+
+  router.post('/auth/change-password', requireRole(['STUDENT', 'COMPANY', 'ADMIN']), async (req, res) => {
+    const payload = ChangePasswordPayloadSchema.parse(req.body);
+    const email = req.authUser?.email;
+    const account = email ? accounts.findByEmail(email) : undefined;
+    if (!account) {
+      throw new AppError(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập bằng tài khoản có mật khẩu');
+    }
+    const updated = await accounts.changePassword(account.id, payload.currentPassword, payload.newPassword);
+    // Every other device signs in again with the new password; this one gets a fresh token.
+    revokeSessionsForEmail(updated.email);
+    const user = sessionUserFor(updated);
     const token = issueAuthSession(user);
     const data: LoginResponseData = { token, user };
     sendSuccess(res, data, 200, serverTime());
@@ -321,22 +324,90 @@ export function createAuthRouter(options: CreateAuthRouterOptions = {}): Router 
   });
 
   router.get('/auth/me', requireRole(['STUDENT', 'COMPANY', 'ADMIN']), (req, res) => {
-    const baseUser =
-      req.authUser ??
-      findAuthUserByIdentity(req.auth!.role, req.auth!.userId, runtimeAccounts);
-
+    const account = req.authUser ? undefined : accounts.findByIdentity(req.auth!.role, req.auth!.userId);
+    const baseUser = req.authUser ?? (account ? toSessionUser(account) : null);
     if (!baseUser) {
       throw new AppError(401, 'UNAUTHORIZED', 'Không tìm thấy thông tin tài khoản');
     }
 
     const studentProfile =
       baseUser.role === 'STUDENT'
-        ? baseUser.studentProfile ?? store.findStudentById(baseUser.userId)
+        ? store.findStudentById(baseUser.userId) ?? baseUser.studentProfile
         : undefined;
     const user = studentProfile ? { ...baseUser, studentProfile } : baseUser;
 
     const data: AuthSessionData = { user };
     sendSuccess(res, data, 200, serverTime());
+  });
+
+  // ---- Admin account management ------------------------------------------
+
+  router.get('/admin/accounts', requireRole(['ADMIN']), (_req, res) => {
+    const data: AccountSummary[] = accounts
+      .list()
+      .sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email))
+      .map(toAccountSummary);
+    sendSuccess(res, data, 200, serverTime());
+  });
+
+  router.post('/admin/accounts', requireRole(['ADMIN']), async (req, res) => {
+    const payload = CreateAccountPayloadSchema.parse(req.body);
+    const snapshot = store.getSnapshot();
+    let identity: { userId: string; subtitle?: string; major?: StudentProfile['major']; studentCode?: string };
+    if (payload.role === 'COMPANY') {
+      const company = snapshot.companies.find((c) => c.id === payload.linkedId);
+      if (!company) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy doanh nghiệp');
+      identity = { userId: company.id, subtitle: `${company.shortName} · Doanh nghiệp tiếp nhận` };
+    } else if (payload.role === 'STUDENT') {
+      const student = snapshot.students.find((s) => s.id === payload.linkedId);
+      if (!student) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy sinh viên');
+      identity = {
+        userId: student.id,
+        subtitle: `${student.studentCode} · Ngành ${student.major}`,
+        major: student.major,
+        studentCode: student.studentCode,
+      };
+    } else {
+      // Admins act as the school office: notifications for the school are addressed to ADMIN_01.
+      identity = { userId: 'ADMIN_01', subtitle: 'Phòng Quan hệ Doanh nghiệp & OJT' };
+    }
+
+    const created = await accounts.create({
+      role: payload.role,
+      email: payload.email,
+      displayName: payload.displayName,
+      ...identity,
+      password: null,
+    });
+    const { account, temporaryPassword } = await accounts.issueTemporaryPassword(created.id);
+    const data: AccountCredentialResult = { account: toAccountSummary(account), temporaryPassword };
+    sendSuccess(res, data, 201, serverTime());
+  });
+
+  router.post('/admin/accounts/:id/reset-password', requireRole(['ADMIN']), async (req, res) => {
+    const id = String(req.params.id ?? '').trim();
+    const { account, temporaryPassword } = await accounts.issueTemporaryPassword(id);
+    revokeSessionsForEmail(account.email);
+    const data: AccountCredentialResult = { account: toAccountSummary(account), temporaryPassword };
+    sendSuccess(res, data, 200, serverTime());
+  });
+
+  router.patch('/admin/accounts/:id', requireRole(['ADMIN']), async (req, res) => {
+    const id = String(req.params.id ?? '').trim();
+    const payload = UpdateAccountPayloadSchema.parse(req.body);
+    const target = accounts.get(id);
+    if (!target) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy tài khoản');
+    if (payload.isLocked) {
+      if (target.email === req.authUser?.email?.toLowerCase()) {
+        throw new AppError(400, 'BAD_REQUEST', 'Không thể tự khóa tài khoản đang đăng nhập');
+      }
+      if (target.role === 'ADMIN' && !target.isLocked && accounts.countActiveAdmins() <= 1) {
+        throw new AppError(400, 'BAD_REQUEST', 'Cần giữ ít nhất một tài khoản Admin đang hoạt động');
+      }
+    }
+    const updated = await accounts.update(id, payload);
+    if (payload.isLocked) revokeSessionsForEmail(updated.email);
+    sendSuccess(res, toAccountSummary(updated), 200, serverTime());
   });
 
   return router;

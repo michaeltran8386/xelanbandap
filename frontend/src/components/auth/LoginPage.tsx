@@ -34,6 +34,10 @@ import { ROLE_HOME_PATH, ROLE_LABELS } from '../../shell/auth-routing';
 import { MAJOR_LABELS } from '../shared/ojt-ui-helpers';
 import { requestGoogleAccessToken } from './google-gsi';
 
+// Demo accounts (shared published password) are only offered in mock mode or a demo build.
+const SHOW_DEMO_LOGINS =
+  ojtApiClient.isMockMode() || import.meta.env.VITE_SHOW_DEMO_LOGINS === 'true';
+
 function GoogleLogoIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
@@ -122,8 +126,10 @@ export function LoginPage({
   const [selectedMajor, setSelectedMajor] = useState<MajorCode>('KTPM');
   const [majorManuallyChosen, setMajorManuallyChosen] = useState(false);
 
-  const activePeriod =
-    INITIAL_OJT_SEED.periods.find((p) => p.isActive) ?? INITIAL_OJT_SEED.periods[0];
+  // The real period list needs a login; only the demo build shows the sample period here.
+  const activePeriod = SHOW_DEMO_LOGINS
+    ? INITIAL_OJT_SEED.periods.find((p) => p.isActive) ?? INITIAL_OJT_SEED.periods[0]
+    : null;
 
   const extractErrorMessage = (err: unknown, fallback: string) => {
     if (err instanceof OjtClientError) return err.message;
@@ -573,6 +579,7 @@ export function LoginPage({
                 </button>
 
                 {/* Demo Account Presets (Email + Password) */}
+                {SHOW_DEMO_LOGINS && (
                 <div className="mt-7 border-t border-[#DCE7EC] pt-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-bold uppercase tracking-wide text-[#5B8797]">
@@ -609,6 +616,7 @@ export function LoginPage({
                     ))}
                   </div>
                 </div>
+                )}
               </div>
             )}
           </section>

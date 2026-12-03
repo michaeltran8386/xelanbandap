@@ -20,6 +20,7 @@ import {
   END_REASON_LABELS,
   formatDateTimeVi,
   formatDateVi,
+  formatGpa,
   POSITION_STATUS_META,
   STUDENT_PERIOD_META,
   WORK_MODE_LABELS,
@@ -287,7 +288,7 @@ export function AdminAllocationTab({
                             {student.fullName} · {student.studentCode}
                           </p>
                           <p className="mt-0.5 text-xs text-[#5B8797]">
-                            Ngành {student.major} · GPA {student.gpa.toFixed(2)}
+                            Ngành {student.major} · GPA {formatGpa(student.gpa)}
                           </p>
                         </button>
                         <span

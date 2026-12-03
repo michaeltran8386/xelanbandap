@@ -3,10 +3,22 @@ import type {
   AdminApplicationListData,
   AdminOverviewSummary,
   AllocateStudentPayload,
+  AllocationMatchTier,
+  AllocationPreview,
+  AllocationSuggestion,
+  BroadcastNotificationPayload,
+  BroadcastNotificationResult,
+  BulkAllocatePayload,
+  BulkAllocateResult,
+  CreatePeriodPayload,
+  ImportStudentsPayload,
+  ImportStudentsResult,
+  UpdatePeriodPayload,
   ApplicationEndReason,
   ApplicationFilterState,
   ApplicationItem,
   CompanyApplicationItem,
+  CompanyProfile,
   CompanyApplicationListData,
   CreatePositionPayload,
   DecideApplicationPayload,
@@ -37,8 +49,16 @@ import type {
   UpdatePositionPayload,
   UserRole,
 } from '../../../shared/contracts/ojt-contract.ts';
+import { MajorCodeSchema } from '../../../shared/contracts/ojt-contract.ts';
 import { createFreshSeedClone } from '../../../shared/seed/ojt-seed-data.ts';
 import type { AuthContext } from '../middleware/auth-role.ts';
+import {
+  DATASET_COLLECTIONS,
+  type DatasetChanges,
+  type DatasetCollection,
+  type StoreMeta,
+  type StorePersistence,
+} from './persistence.ts';
 import { AppError, toIsoPlus7 } from '../middleware/error-handler.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -109,7 +129,8 @@ function stripEvaluatorComment(interview: InterviewItem): StudentInterviewItem {
   return structuredClone(rest);
 }
 
-function hasCompleteProfile(student: StudentProfile): boolean {
+function hasCompleteProfile(student: StudentProfile, requireUploadedCv = false): boolean {
+  if (requireUploadedCv && !student.cvFileUrl.startsWith('/api/cv-files/')) return false;
   return Boolean(
     student.fullName.trim() &&
       student.studentCode.trim() &&
@@ -157,6 +178,16 @@ export class OjtDatabase {
   private reminderSentKeys = new Set<string>();
   private lockTail: Promise<void> = Promise.resolve();
   private idSeq = 1;
+  private persistence: StorePersistence | null = null;
+  /** When true, applying needs a CV the student uploaded (not the placeholder/academic one). */
+  private requireUploadedCv = false;
+
+  public configure(options: { requireUploadedCv?: boolean }): void {
+    if (options.requireUploadedCv !== undefined) this.requireUploadedCv = options.requireUploadedCv;
+  }
+  /** JSON of each item as last written to the database, per collection, to send only changed rows. */
+  private persistedIndex = new Map<DatasetCollection, Map<string, string>>();
+  private persistedMetaJson = '';
 
   constructor(initialSeed?: OjtSeedDataset) {
     this.dataset = initialSeed ? structuredClone(initialSeed) : createFreshSeedClone();
@@ -168,6 +199,85 @@ export class OjtDatabase {
     this.idempotencyMap.clear();
     this.reminderSentKeys.clear();
     this.idSeq = 1;
+  }
+
+  // ==========================================================================
+  // Durable persistence (PostgreSQL in production; absent in unit tests)
+  // ==========================================================================
+
+  /**
+   * Loads the stored dataset, or writes the current one into an empty database, then turns on
+   * write-through: every later transaction is saved before it returns.
+   */
+  public async attachPersistence(persistence: StorePersistence): Promise<'loaded' | 'seeded'> {
+    return this.runInTransaction(async () => {
+      const stored = await persistence.load();
+      let outcome: 'loaded' | 'seeded';
+      if (stored) {
+        this.dataset = stored.dataset;
+        if (stored.meta) {
+          this.idSeq = Math.max(this.idSeq, stored.meta.idSeq);
+          this.reminderSentKeys = new Set(stored.meta.reminderSentKeys);
+        }
+        this.persistedIndex = this.indexDataset();
+        this.persistedMetaJson = JSON.stringify(this.currentMeta());
+        outcome = 'loaded';
+      } else {
+        this.persistedIndex = new Map();
+        this.persistedMetaJson = '';
+        const { changes, meta, nextIndex, nextMetaJson } = this.collectChanges();
+        await persistence.save(changes, meta);
+        this.persistedIndex = nextIndex;
+        this.persistedMetaJson = nextMetaJson;
+        outcome = 'seeded';
+      }
+      this.persistence = persistence;
+      return outcome;
+    });
+  }
+
+  private currentMeta(): StoreMeta {
+    return { idSeq: this.idSeq, reminderSentKeys: [...this.reminderSentKeys].sort() };
+  }
+
+  private indexDataset(): Map<DatasetCollection, Map<string, string>> {
+    const index = new Map<DatasetCollection, Map<string, string>>();
+    for (const c of DATASET_COLLECTIONS) {
+      index.set(c, new Map((this.dataset[c] as Array<{ id: string }>).map((item) => [item.id, JSON.stringify(item)])));
+    }
+    return index;
+  }
+
+  private collectChanges(): {
+    changes: DatasetChanges;
+    meta: StoreMeta | null;
+    dirty: boolean;
+    nextIndex: Map<DatasetCollection, Map<string, string>>;
+    nextMetaJson: string;
+  } {
+    const changes: DatasetChanges = {};
+    const nextIndex = new Map<DatasetCollection, Map<string, string>>();
+    let dirty = false;
+    for (const c of DATASET_COLLECTIONS) {
+      const before = this.persistedIndex.get(c) ?? new Map<string, string>();
+      const after = new Map<string, string>();
+      const items = this.dataset[c] as Array<{ id: string } & Record<string, unknown>>;
+      const upserts = items.filter((item) => {
+        const json = JSON.stringify(item);
+        after.set(item.id, json);
+        return before.get(item.id) !== json;
+      });
+      const deletedIds = [...before.keys()].filter((id) => !after.has(id));
+      nextIndex.set(c, after);
+      if (upserts.length || deletedIds.length) {
+        changes[c] = { upserts, deletedIds };
+        dirty = true;
+      }
+    }
+    const meta = this.currentMeta();
+    const nextMetaJson = JSON.stringify(meta);
+    const metaChanged = nextMetaJson !== this.persistedMetaJson;
+    return { changes, meta: metaChanged ? meta : null, dirty: dirty || metaChanged, nextIndex, nextMetaJson };
   }
 
   public getNow(): Date {
@@ -270,7 +380,21 @@ export class OjtDatabase {
     const reminderBackup = new Set(this.reminderSentKeys);
 
     try {
-      return await fn();
+      const result = await fn();
+      if (this.persistence) {
+        const { changes, meta, dirty, nextIndex, nextMetaJson } = this.collectChanges();
+        if (dirty) {
+          try {
+            await this.persistence.save(changes, meta);
+          } catch (err) {
+            console.error('[ojt-backend] Failed to persist transaction:', err);
+            throw new AppError(503, 'INTERNAL_ERROR', 'Không lưu được dữ liệu, vui lòng thử lại');
+          }
+          this.persistedIndex = nextIndex;
+          this.persistedMetaJson = nextMetaJson;
+        }
+      }
+      return result;
     } catch (err) {
       this.dataset = backup;
       this.idempotencyMap = idempotencyBackup;
@@ -630,7 +754,7 @@ export class OjtDatabase {
 
       const student = this.dataset.students.find((s) => s.id === payload.studentId);
       if (!student) throw new AppError(404, 'NOT_FOUND', `Student ${payload.studentId} not found`);
-      if (!hasCompleteProfile(student)) {
+      if (!hasCompleteProfile(student, this.requireUploadedCv)) {
         throw new AppError(
           400,
           'VALIDATION_ERROR',
@@ -638,15 +762,31 @@ export class OjtDatabase {
         );
       }
 
-      const alreadyApplied = this.dataset.applications.some(
+      const priorApps = this.dataset.applications.filter(
         (a) => a.periodId === payload.periodId && a.studentId === payload.studentId,
       );
-      if (alreadyApplied) {
-        throw new AppError(
-          409,
-          'CONFLICT_DUPLICATE_SUBMISSION',
-          'Bạn đã nộp nguyện vọng cho đợt này',
+      if (priorApps.length > 0) {
+        // Flowchart: a student whose NV1 and NV2 both ended may submit again while the period is open.
+        const canResubmit =
+          this.computeStudentPeriodStatus(payload.studentId, payload.periodId) === 'AWAITING_SCHOOL' &&
+          nowMs < Date.parse(period.endAt);
+        if (!canResubmit) {
+          throw new AppError(
+            409,
+            'CONFLICT_DUPLICATE_SUBMISSION',
+            'Bạn đã nộp nguyện vọng cho đợt này',
+          );
+        }
+        const reused = priorApps.find(
+          (a) => a.positionId === payload.nv1PositionId || a.positionId === payload.nv2PositionId,
         );
+        if (reused) {
+          throw new AppError(
+            400,
+            'BAD_REQUEST',
+            'Bạn đã ứng tuyển vị trí này trong đợt, hãy chọn vị trí khác',
+          );
+        }
       }
 
       if (payload.nv1PositionId === payload.nv2PositionId) {
@@ -887,6 +1027,65 @@ export class OjtDatabase {
   // Supporting Query & Mutation Operations (Periods, Notifications, Positions,
   // Applications, Interviews, Invitations, Admin Placements)
   // ==========================================================================
+
+  /** Student self-service: phone, skills and the optional GPA (null clears it). */
+  public async updateStudentProfile(
+    studentId: string,
+    patch: { phone?: string; skills?: string[]; gpa?: number | null },
+  ): Promise<StudentProfile> {
+    return this.runInTransaction(() => {
+      const student = this.dataset.students.find((s) => s.id === studentId);
+      if (!student) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy hồ sơ sinh viên');
+      if (patch.phone !== undefined) student.phone = patch.phone;
+      if (patch.skills !== undefined) {
+        // Trim, drop duplicates (case-insensitive), keep the student's order.
+        const seen = new Set<string>();
+        student.skills = patch.skills
+          .map((s) => s.trim().replace(/\s+/g, ' '))
+          .filter((s) => s && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase()));
+      }
+      if (patch.gpa === null) delete student.gpa;
+      else if (patch.gpa !== undefined) student.gpa = Math.round(patch.gpa * 100) / 100;
+      return structuredClone(student);
+    });
+  }
+
+  /** Points the student's profile at a newly uploaded CV; earlier snapshots keep their own file. */
+  public async setStudentCv(
+    studentId: string,
+    cv: { fileName: string; url: string; sizeBytes: number },
+  ): Promise<StudentProfile> {
+    return this.runInTransaction(() => {
+      const student = this.dataset.students.find((s) => s.id === studentId);
+      if (!student) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy hồ sơ sinh viên');
+      student.cvFileName = cv.fileName;
+      student.cvFileUrl = cv.url;
+      student.cvSizeBytes = cv.sizeBytes;
+      return structuredClone(student);
+    });
+  }
+
+  /**
+   * Who may open a student's CV: the school, the student, and companies the student applied to,
+   * was invited by or was placed at.
+   */
+  public canViewStudentCv(auth: AuthContext, studentId: string): boolean {
+    if (auth.role === 'ADMIN') return true;
+    if (auth.role === 'STUDENT') return auth.userId === studentId;
+    const companyId = auth.userId;
+    return (
+      // A WAITING NV2 is still hidden from its company, so its CV is too.
+      this.dataset.applications.some(
+        (a) => a.studentId === studentId && a.companyId === companyId && a.status !== 'WAITING',
+      ) ||
+      this.dataset.invitations.some((i) => i.studentId === studentId && i.companyId === companyId) ||
+      this.dataset.placements.some((p) => p.studentId === studentId && p.companyId === companyId)
+    );
+  }
+
+  public listCompanies(): CompanyProfile[] {
+    return structuredClone(this.dataset.companies);
+  }
 
   public listPeriods(): OjtPeriod[] {
     return structuredClone(this.dataset.periods);
@@ -1941,6 +2140,332 @@ export class OjtDatabase {
     return outcome.data;
   }
 
+  // ==========================================================================
+  // Period management (FR-ADM-001, UX-D30: windows never overlap)
+  // ==========================================================================
+
+  private assertNoPeriodOverlap(startAt: string, endAt: string, ignoreId?: string): void {
+    const start = Date.parse(startAt);
+    const end = Date.parse(endAt);
+    if (!(end > start)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Thời điểm kết thúc phải sau thời điểm bắt đầu');
+    }
+    const clash = this.dataset.periods.find(
+      (p) => p.id !== ignoreId && start < Date.parse(p.endAt) && Date.parse(p.startAt) < end,
+    );
+    if (clash) {
+      throw new AppError(
+        409,
+        'CONFLICT_PERIOD_OVERLAP',
+        `Khung thời gian trùng với ${clash.name}`,
+        { periodId: clash.id, name: clash.name, startAt: clash.startAt, endAt: clash.endAt },
+      );
+    }
+  }
+
+  private activatePeriodInTransaction(period: OjtPeriod, nowIso: string): void {
+    const wasActive = period.isActive;
+    for (const p of this.dataset.periods) p.isActive = p.id === period.id;
+    if (wasActive) return;
+    for (const student of this.dataset.students) {
+      this.addNotification(
+        'STUDENT',
+        student.id,
+        'SYSTEM',
+        period.id,
+        `Mở ${period.name}`,
+        `Nhà trường đã mở ${period.name}. Hoàn thiện hồ sơ, CV và nộp NV1/NV2 trước hạn.`,
+        nowIso,
+      );
+    }
+    for (const company of this.dataset.companies) {
+      this.addNotification(
+        'COMPANY',
+        company.id,
+        'SYSTEM',
+        period.id,
+        `Mở ${period.name}`,
+        `Nhà trường đã mở ${period.name}. Doanh nghiệp có thể đăng tin tuyển dụng cho đợt này.`,
+        nowIso,
+      );
+    }
+  }
+
+  public async createPeriod(payload: CreatePeriodPayload): Promise<OjtPeriod> {
+    return this.runInTransaction(() => {
+      const nowIso = toIsoPlus7(this.getNow());
+      this.assertNoPeriodOverlap(payload.startAt, payload.endAt);
+      const period: OjtPeriod = {
+        id: this.nextId('PER'),
+        name: payload.name.trim(),
+        startAt: payload.startAt,
+        endAt: payload.endAt,
+        isActive: false,
+      };
+      this.dataset.periods.push(period);
+      if (payload.activate) this.activatePeriodInTransaction(period, nowIso);
+      return structuredClone(period);
+    });
+  }
+
+  public async updatePeriod(id: string, payload: UpdatePeriodPayload): Promise<OjtPeriod> {
+    return this.runInTransaction(() => {
+      const nowIso = toIsoPlus7(this.getNow());
+      const period = this.requirePeriod(id);
+      const startAt = payload.startAt ?? period.startAt;
+      const endAt = payload.endAt ?? period.endAt;
+      if (payload.startAt !== undefined || payload.endAt !== undefined) {
+        this.assertNoPeriodOverlap(startAt, endAt, period.id);
+      }
+      const datesChanged = startAt !== period.startAt || endAt !== period.endAt;
+      period.startAt = startAt;
+      period.endAt = endAt;
+      if (payload.name !== undefined) period.name = payload.name.trim();
+
+      if (payload.isActive === true) {
+        this.activatePeriodInTransaction(period, nowIso);
+      } else if (payload.isActive === false) {
+        period.isActive = false;
+      }
+
+      if (datesChanged && period.isActive) {
+        for (const student of this.dataset.students) {
+          this.addNotification(
+            'STUDENT',
+            student.id,
+            'SYSTEM',
+            period.id,
+            `Cập nhật thời gian ${period.name}`,
+            `Nhà trường đã điều chỉnh thời gian đợt. Hạn mới kết thúc lúc ${endAt}.`,
+            nowIso,
+          );
+        }
+      }
+      return structuredClone(period);
+    });
+  }
+
+  // ==========================================================================
+  // Automatic allocation: same major → cross major → school fallback (FAcademy)
+  // ==========================================================================
+
+  private isAllocatablePosition(p: PositionItem, periodId: string): boolean {
+    return (
+      p.periodId === periodId &&
+      (p.status === 'OPEN' || p.status === 'EXPIRED' || p.status === 'CLOSED') &&
+      p.quota !== undefined &&
+      p.activePlacementsCount < p.quota
+    );
+  }
+
+  public getAllocationPreview(periodId: string): AllocationPreview {
+    const period = this.requirePeriod(periodId);
+    const nowMs = this.getNow().getTime();
+    const periodEnded = nowMs >= Date.parse(period.endAt);
+    const fallbackIds = new Set(
+      this.dataset.companies.filter((c) => c.isSchoolFallback).map((c) => c.id),
+    );
+
+    const remaining = new Map<string, number>();
+    const positions = this.dataset.positions.filter((p) => this.isAllocatablePosition(p, periodId));
+    for (const p of positions) remaining.set(p.id, (p.quota ?? 0) - p.activePlacementsCount);
+
+    let notAppliedWaitingCount = 0;
+    const eligible = this.dataset.students
+      .map((student) => ({ student, status: this.computeStudentPeriodStatus(student.id, periodId) }))
+      .filter(({ status }) => {
+        if (status === 'AWAITING_SCHOOL') return true;
+        if (status === 'NOT_APPLIED') {
+          if (periodEnded) return true;
+          notAppliedWaitingCount += 1;
+        }
+        return false;
+      })
+      // Students who tried NV1/NV2 first, then by GPA.
+      .sort((a, b) =>
+        a.status === b.status
+          ? (b.student.gpa ?? 0) - (a.student.gpa ?? 0)
+          : a.status === 'AWAITING_SCHOOL' ? -1 : 1,
+      );
+
+    const pickMostSlots = (candidates: PositionItem[]): PositionItem | undefined =>
+      candidates
+        .filter((p) => (remaining.get(p.id) ?? 0) > 0)
+        .sort((a, b) => (remaining.get(b.id) ?? 0) - (remaining.get(a.id) ?? 0))[0];
+
+    const suggestions: AllocationSuggestion[] = eligible.map(({ student, status }) => {
+      const regular = positions.filter((p) => !fallbackIds.has(p.companyId));
+      let tier: AllocationMatchTier = 'NONE';
+      let chosen = pickMostSlots(regular.filter((p) => p.majors?.includes(student.major)));
+      if (chosen) tier = 'SAME_MAJOR';
+      if (!chosen) {
+        chosen = pickMostSlots(regular);
+        if (chosen) tier = 'CROSS_MAJOR';
+      }
+      if (!chosen) {
+        chosen = pickMostSlots(positions.filter((p) => fallbackIds.has(p.companyId)));
+        if (chosen) tier = 'SCHOOL_FALLBACK';
+      }
+      if (chosen) remaining.set(chosen.id, (remaining.get(chosen.id) ?? 0) - 1);
+      return {
+        studentId: student.id,
+        studentCode: student.studentCode,
+        fullName: student.fullName,
+        major: student.major,
+        ...(student.gpa !== undefined ? { gpa: student.gpa } : {}),
+        periodStatus: status,
+        tier,
+        positionId: chosen?.id ?? null,
+        positionTitle: chosen?.title ?? null,
+        companyId: chosen?.companyId ?? null,
+        companyName: chosen?.companyName ?? null,
+      };
+    });
+
+    return {
+      periodId,
+      periodEnded,
+      notAppliedWaitingCount,
+      fallbackCompanyId: [...fallbackIds][0] ?? null,
+      suggestions,
+    };
+  }
+
+  public async bulkAllocate(payload: BulkAllocatePayload): Promise<BulkAllocateResult> {
+    return this.runInTransaction(() => {
+      const now = this.getNow();
+      const placements: PlacementItem[] = [];
+      const failures: BulkAllocateResult['failures'] = [];
+      for (const item of payload.items) {
+        try {
+          placements.push(
+            this.allocateOneInTransaction(
+              { periodId: payload.periodId, studentId: item.studentId, positionId: item.positionId, allowCrossMajor: true },
+              now,
+            ),
+          );
+        } catch (err) {
+          failures.push({
+            studentId: item.studentId,
+            message: err instanceof Error ? err.message : 'Không thể phân bổ',
+          });
+        }
+      }
+      return { placements, failures };
+    });
+  }
+
+  // ==========================================================================
+  // Admin broadcast notifications
+  // ==========================================================================
+
+  public async broadcastNotification(
+    payload: BroadcastNotificationPayload,
+  ): Promise<BroadcastNotificationResult> {
+    return this.runInTransaction(() => {
+      const nowIso = toIsoPlus7(this.getNow());
+      const period = this.requirePeriod(payload.periodId);
+      const title = payload.title.trim();
+      const message = payload.message.trim();
+
+      if (payload.audience === 'ALL_COMPANIES') {
+        for (const company of this.dataset.companies) {
+          this.addNotification('COMPANY', company.id, 'SYSTEM', period.id, title, message, nowIso);
+        }
+        return { recipientCount: this.dataset.companies.length, sentAt: nowIso };
+      }
+
+      let recipients: StudentProfile[];
+      if (payload.audience === 'SELECTED_STUDENTS') {
+        const wanted = new Set(payload.studentIds ?? []);
+        recipients = this.dataset.students.filter((s) => wanted.has(s.id));
+        if (recipients.length !== wanted.size) {
+          throw new AppError(404, 'NOT_FOUND', 'Một số sinh viên được chọn không tồn tại');
+        }
+      } else if (payload.audience === 'ALL_STUDENTS') {
+        recipients = this.dataset.students;
+      } else {
+        recipients = this.dataset.students.filter(
+          (s) => this.computeStudentPeriodStatus(s.id, period.id) === payload.audience,
+        );
+      }
+      for (const student of recipients) {
+        this.addNotification('STUDENT', student.id, 'SYSTEM', period.id, title, message, nowIso);
+      }
+      return { recipientCount: recipients.length, sentAt: nowIso };
+    });
+  }
+
+  // ==========================================================================
+  // Import eligible students with a default academic CV (flow "chưa điền form")
+  // ==========================================================================
+
+  public async importStudents(payload: ImportStudentsPayload): Promise<ImportStudentsResult> {
+    return this.runInTransaction(() => {
+      const existingCodes = new Set(this.dataset.students.map((s) => s.studentCode.toUpperCase()));
+      const existingEmails = new Set(this.dataset.students.map((s) => s.email.toLowerCase()));
+      const seenCodes = new Set<string>();
+      const seenEmails = new Set<string>();
+      const toCreate: StudentProfile[] = [];
+
+      const rows = payload.rows.map((raw, index) => {
+        const code = raw.studentCode.trim().toUpperCase();
+        const fullName = raw.fullName.trim().replace(/\s+/g, ' ');
+        const major = raw.major.trim().toUpperCase();
+        const email = raw.email.trim().toLowerCase();
+        const phone = raw.phone.replace(/[\s.-]/g, '');
+        const gpaText = raw.gpa.trim().replace(',', '.');
+        const gpa = Number(gpaText);
+        const base = { rowNumber: index + 1, studentCode: code, fullName };
+
+        const problems: string[] = [];
+        if (!/^[A-Z]{2}\d{6}$/.test(code)) problems.push('MSSV không đúng dạng (VD: SE170001)');
+        if (fullName.length < 3) problems.push('Thiếu họ tên');
+        if (!MajorCodeSchema.safeParse(major).success) problems.push('Ngành phải là KTPM, ATTT hoặc AI');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) problems.push('Email không hợp lệ');
+        if (!/^\+?\d{8,15}$/.test(phone)) problems.push('SĐT phải có 8–15 chữ số');
+        // GPA is optional; when given it must be on the 4-point scale.
+        if (gpaText !== '' && (!Number.isFinite(gpa) || gpa < 0 || gpa > 4)) problems.push('GPA phải từ 0 đến 4');
+        if (code && seenCodes.has(code)) problems.push('Trùng MSSV trong file');
+        if (email && seenEmails.has(email)) problems.push('Trùng email trong file');
+        seenCodes.add(code);
+        seenEmails.add(email);
+
+        if (problems.length > 0) {
+          return { ...base, status: 'ERROR' as const, message: problems.join('; ') };
+        }
+        if (existingCodes.has(code) || existingEmails.has(email)) {
+          return { ...base, status: 'EXISTING' as const, message: 'Đã có trong hệ thống, bỏ qua' };
+        }
+        toCreate.push({
+          id: `SV_${code}`,
+          studentCode: code,
+          fullName,
+          major: major as StudentProfile['major'],
+          email,
+          phone,
+          ...(gpaText !== '' ? { gpa: Math.round(gpa * 100) / 100 } : {}),
+          cvFileName: `CV_HocVu_${code}.pdf`,
+          cvFileUrl: `/assets/cv/academic/CV_HocVu_${code}.pdf`,
+          cvSizeBytes: 180_000,
+          skills: [],
+        });
+        return { ...base, status: 'VALID' as const };
+      });
+
+      if (!payload.dryRun) this.dataset.students.push(...toCreate);
+
+      return {
+        dryRun: payload.dryRun,
+        validCount: rows.filter((r) => r.status === 'VALID').length,
+        existingCount: rows.filter((r) => r.status === 'EXISTING').length,
+        errorCount: rows.filter((r) => r.status === 'ERROR').length,
+        createdCount: payload.dryRun ? 0 : toCreate.length,
+        rows,
+      };
+    });
+  }
+
   public getAdminOverview(periodId: string): AdminOverviewSummary {
     const period = this.requirePeriod(periodId);
     const counts = {
@@ -1983,8 +2508,15 @@ export class OjtDatabase {
   }
 
   public async allocateStudentAtomic(payload: AllocateStudentPayload): Promise<PlacementItem> {
-    return this.runInTransaction(() => {
-      const now = this.getNow();
+    return this.runInTransaction(() => this.allocateOneInTransaction(payload, this.getNow()));
+  }
+
+  /**
+   * Validates then mutates; every check runs before the first write, so a thrown error leaves
+   * the dataset untouched (bulk allocation relies on this to skip a failing row).
+   */
+  private allocateOneInTransaction(payload: AllocateStudentPayload, now: Date): PlacementItem {
+    {
       const nowMs = now.getTime();
       const nowIso = toIsoPlus7(now);
 
@@ -2021,7 +2553,7 @@ export class OjtDatabase {
       if (pos.quota === undefined || pos.activePlacementsCount >= pos.quota) {
         throw new AppError(409, 'CONFLICT_SLOT_FULL', `Position ${pos.id} has no remaining slots`);
       }
-      if (!pos.majors?.includes(student.major)) {
+      if (!pos.majors?.includes(student.major) && !payload.allowCrossMajor) {
         throw new AppError(
           400,
           'BAD_REQUEST',
@@ -2072,7 +2604,7 @@ export class OjtDatabase {
       }
 
       return structuredClone(placement);
-    });
+    }
   }
 
   public async cancelPlacementAtomic(

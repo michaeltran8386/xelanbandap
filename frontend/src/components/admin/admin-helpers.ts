@@ -11,7 +11,9 @@ export type AdminTabId =
   | 'admin-students'
   | 'admin-applications'
   | 'admin-companies'
-  | 'admin-allocation';
+  | 'admin-allocation'
+  | 'admin-periods'
+  | 'admin-accounts';
 
 function escapeCsvCell(value: string | number | undefined | null): string {
   const raw = String(value ?? '');
@@ -42,7 +44,7 @@ export function buildStudentsCsv(
       student.studentCode,
       student.fullName,
       student.major,
-      student.gpa.toFixed(2),
+      student.gpa === undefined ? '' : student.gpa.toFixed(2),
       student.email,
       student.phone,
       student.cvFileName,

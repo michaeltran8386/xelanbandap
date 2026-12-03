@@ -2,6 +2,35 @@ import { z } from 'zod';
 import {
   AdminApplicationListDataSchema,
   AdminOverviewSummarySchema,
+  AccountCredentialResultSchema,
+  AccountSummarySchema,
+  ChangePasswordPayloadSchema,
+  CompanyProfileSchema,
+  StudentProfileSchema,
+  UpdateStudentProfilePayloadSchema,
+  type UpdateStudentProfilePayload,
+  type CompanyProfile,
+  type AccountCredentialResult,
+  type AccountSummary,
+  type ChangePasswordPayload,
+  type CreateAccountPayload,
+  type UpdateAccountPayload,
+  AllocationPreviewSchema,
+  BroadcastNotificationResultSchema,
+  BulkAllocateResultSchema,
+  ImportStudentsResultSchema,
+  type AllocationMatchTier,
+  type AllocationPreview,
+  type AllocationSuggestion,
+  type BroadcastNotificationPayload,
+  type BroadcastNotificationResult,
+  type BulkAllocatePayload,
+  type BulkAllocateResult,
+  type CreatePeriodPayload,
+  type ImportStudentsPayload,
+  type ImportStudentsResult,
+  type UpdatePeriodPayload,
+  type StudentProfile,
   ApiErrorResponseSchema,
   ApplicationItemSchema,
   AuthSessionDataSchema,
@@ -63,7 +92,7 @@ import {
   type UpdateInterviewPayload,
   type UserRole,
 } from '@shared/contracts/ojt-contract';
-import { authenticateSeedAccount } from '@shared/seed/ojt-auth-accounts';
+import { authenticateSeedAccount, SEED_AUTH_ACCOUNTS } from '@shared/seed/ojt-auth-accounts';
 import { createFreshSeedClone } from '@shared/seed/ojt-seed-data';
 
 export interface AuthContext {
@@ -434,6 +463,12 @@ export class OjtApiClient {
     }
 
     return parsedSuccess.data;
+  }
+
+  public async listCompanies(): Promise<ApiSuccessResponse<CompanyProfile[]>> {
+    return this.request('/companies', { method: 'GET' }, z.array(CompanyProfileSchema), () =>
+      structuredClone(this.mockStore.companies),
+    );
   }
 
   public async listPeriods(): Promise<ApiSuccessResponse<OjtPeriod[]>> {
@@ -1147,6 +1182,547 @@ export class OjtApiClient {
       },
     );
   }
+
+  // ==========================================================================
+  // School operations: periods, auto allocation, broadcast, student import
+  // ==========================================================================
+
+  private mockStudentStatus(studentId: string, periodId: string): StudentPeriodStatus {
+    if (
+      this.mockStore.placements.some(
+        (p) => p.periodId === periodId && p.studentId === studentId && p.status === 'ACTIVE',
+      )
+    ) {
+      return 'PLACED';
+    }
+    const apps = this.mockStore.applications.filter(
+      (a) => a.periodId === periodId && a.studentId === studentId,
+    );
+    if (apps.length === 0) return 'NOT_APPLIED';
+    return apps.some((a) => ['WAITING', 'SUBMITTED', 'INTERVIEWING', 'PASSED', 'OFFERED'].includes(a.status))
+      ? 'IN_PROGRESS'
+      : 'AWAITING_SCHOOL';
+  }
+
+  private mockAssertNoOverlap(startAt: string, endAt: string, ignoreId?: string): void {
+    const start = Date.parse(startAt);
+    const end = Date.parse(endAt);
+    if (!(end > start)) {
+      throw new OjtClientError(
+        makeErrorResponse('VALIDATION_ERROR', 'Thời điểm kết thúc phải sau thời điểm bắt đầu'),
+        400,
+      );
+    }
+    const clash = this.mockStore.periods.find(
+      (p) => p.id !== ignoreId && start < Date.parse(p.endAt) && Date.parse(p.startAt) < end,
+    );
+    if (clash) {
+      throw new OjtClientError(
+        makeErrorResponse('CONFLICT_PERIOD_OVERLAP', `Khung thời gian trùng với ${clash.name}`, {
+          periodId: clash.id,
+          name: clash.name,
+          startAt: clash.startAt,
+          endAt: clash.endAt,
+        }),
+        409,
+      );
+    }
+  }
+
+  public async createPeriod(payload: CreatePeriodPayload): Promise<ApiSuccessResponse<OjtPeriod>> {
+    return this.request('/periods', { method: 'POST', body: JSON.stringify(payload) }, OjtPeriodSchema, () => {
+      this.mockAssertNoOverlap(payload.startAt, payload.endAt);
+      const period: OjtPeriod = {
+        id: `PER_${Date.now()}`,
+        name: payload.name.trim(),
+        startAt: payload.startAt,
+        endAt: payload.endAt,
+        isActive: Boolean(payload.activate),
+      };
+      if (period.isActive) for (const p of this.mockStore.periods) p.isActive = false;
+      this.mockStore.periods.push(period);
+      return structuredClone(period);
+    });
+  }
+
+  public async updatePeriod(
+    id: string,
+    payload: UpdatePeriodPayload,
+  ): Promise<ApiSuccessResponse<OjtPeriod>> {
+    return this.request(
+      `/periods/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      OjtPeriodSchema,
+      () => {
+        const period = this.mockStore.periods.find((p) => p.id === id);
+        if (!period) throw new OjtClientError(makeErrorResponse('NOT_FOUND', 'Không tìm thấy đợt'), 404);
+        const startAt = payload.startAt ?? period.startAt;
+        const endAt = payload.endAt ?? period.endAt;
+        this.mockAssertNoOverlap(startAt, endAt, id);
+        Object.assign(period, { startAt, endAt });
+        if (payload.name) period.name = payload.name.trim();
+        if (payload.isActive === true) for (const p of this.mockStore.periods) p.isActive = p.id === id;
+        if (payload.isActive === false) period.isActive = false;
+        return structuredClone(period);
+      },
+    );
+  }
+
+  public async getAllocationPreview(periodId: string): Promise<ApiSuccessResponse<AllocationPreview>> {
+    return this.request(
+      `/admin/allocation-preview?periodId=${encodeURIComponent(periodId)}`,
+      { method: 'GET' },
+      AllocationPreviewSchema,
+      () => {
+        const period = this.mockStore.periods.find((p) => p.id === periodId);
+        if (!period) throw new OjtClientError(makeErrorResponse('NOT_FOUND', 'Không tìm thấy đợt'), 404);
+        const periodEnded = Date.now() >= Date.parse(period.endAt);
+        const fallbackIds = new Set(
+          this.mockStore.companies.filter((c) => c.isSchoolFallback).map((c) => c.id),
+        );
+        const positions = this.mockStore.positions.filter(
+          (p) =>
+            p.periodId === periodId &&
+            ['OPEN', 'EXPIRED', 'CLOSED'].includes(p.status) &&
+            p.activePlacementsCount < (p.quota ?? 0),
+        );
+        const remaining = new Map(positions.map((p) => [p.id, (p.quota ?? 0) - p.activePlacementsCount]));
+        let notAppliedWaitingCount = 0;
+        const eligible = this.mockStore.students
+          .map((student) => ({ student, status: this.mockStudentStatus(student.id, periodId) }))
+          .filter(({ status }) => {
+            if (status === 'AWAITING_SCHOOL') return true;
+            if (status === 'NOT_APPLIED') {
+              if (periodEnded) return true;
+              notAppliedWaitingCount += 1;
+            }
+            return false;
+          })
+          .sort((a, b) =>
+            a.status === b.status
+              ? (b.student.gpa ?? 0) - (a.student.gpa ?? 0)
+              : a.status === 'AWAITING_SCHOOL' ? -1 : 1,
+          );
+        const pick = (list: PositionItem[]) =>
+          list
+            .filter((p) => (remaining.get(p.id) ?? 0) > 0)
+            .sort((a, b) => (remaining.get(b.id) ?? 0) - (remaining.get(a.id) ?? 0))[0];
+        const suggestions: AllocationSuggestion[] = eligible.map(({ student, status }) => {
+          const regular = positions.filter((p) => !fallbackIds.has(p.companyId));
+          let tier: AllocationMatchTier = 'NONE';
+          let chosen = pick(regular.filter((p) => p.majors?.includes(student.major)));
+          if (chosen) tier = 'SAME_MAJOR';
+          if (!chosen) {
+            chosen = pick(regular);
+            if (chosen) tier = 'CROSS_MAJOR';
+          }
+          if (!chosen) {
+            chosen = pick(positions.filter((p) => fallbackIds.has(p.companyId)));
+            if (chosen) tier = 'SCHOOL_FALLBACK';
+          }
+          if (chosen) remaining.set(chosen.id, (remaining.get(chosen.id) ?? 0) - 1);
+          return {
+            studentId: student.id,
+            studentCode: student.studentCode,
+            fullName: student.fullName,
+            major: student.major,
+            ...(student.gpa !== undefined ? { gpa: student.gpa } : {}),
+            periodStatus: status,
+            tier,
+            positionId: chosen?.id ?? null,
+            positionTitle: chosen?.title ?? null,
+            companyId: chosen?.companyId ?? null,
+            companyName: chosen?.companyName ?? null,
+          };
+        });
+        return {
+          periodId,
+          periodEnded,
+          notAppliedWaitingCount,
+          fallbackCompanyId: [...fallbackIds][0] ?? null,
+          suggestions,
+        };
+      },
+    );
+  }
+
+  public async bulkAllocate(payload: BulkAllocatePayload): Promise<ApiSuccessResponse<BulkAllocateResult>> {
+    return this.request(
+      '/admin/placements/bulk',
+      { method: 'POST', body: JSON.stringify(payload) },
+      BulkAllocateResultSchema,
+      () => {
+        const result: BulkAllocateResult = { placements: [], failures: [] };
+        for (const item of payload.items) {
+          const pos = this.mockStore.positions.find((p) => p.id === item.positionId);
+          const status = this.mockStudentStatus(item.studentId, payload.periodId);
+          if (!pos || pos.activePlacementsCount >= (pos.quota ?? 0)) {
+            result.failures.push({ studentId: item.studentId, message: 'Vị trí đã hết chỗ' });
+            continue;
+          }
+          if (status === 'PLACED' || status === 'IN_PROGRESS') {
+            result.failures.push({ studentId: item.studentId, message: `Sinh viên đang ở trạng thái ${status}` });
+            continue;
+          }
+          const placement: PlacementItem = {
+            id: `PLC_ADMIN_${Date.now()}_${result.placements.length}`,
+            periodId: payload.periodId,
+            studentId: item.studentId,
+            positionId: pos.id,
+            companyId: pos.companyId,
+            applicationId: null,
+            invitationId: null,
+            source: 'SCHOOL_ALLOCATION',
+            status: 'ACTIVE',
+            confirmedAt: nowIsoPlus7(),
+            cancelledAt: null,
+          };
+          pos.activePlacementsCount += 1;
+          if (pos.activePlacementsCount >= (pos.quota ?? 0)) pos.status = 'FILLED';
+          this.mockStore.placements.push(placement);
+          result.placements.push(placement);
+        }
+        return result;
+      },
+    );
+  }
+
+  public async broadcastNotification(
+    payload: BroadcastNotificationPayload,
+  ): Promise<ApiSuccessResponse<BroadcastNotificationResult>> {
+    return this.request(
+      '/admin/notifications/broadcast',
+      { method: 'POST', body: JSON.stringify(payload) },
+      BroadcastNotificationResultSchema,
+      () => {
+        const sentAt = nowIsoPlus7();
+        const recipients: Array<{ role: 'STUDENT' | 'COMPANY'; id: string }> =
+          payload.audience === 'ALL_COMPANIES'
+            ? this.mockStore.companies.map((c) => ({ role: 'COMPANY' as const, id: c.id }))
+            : this.mockStore.students
+                .filter((s) =>
+                  payload.audience === 'ALL_STUDENTS'
+                    ? true
+                    : payload.audience === 'SELECTED_STUDENTS'
+                      ? (payload.studentIds ?? []).includes(s.id)
+                      : this.mockStudentStatus(s.id, payload.periodId) === payload.audience,
+                )
+                .map((s) => ({ role: 'STUDENT' as const, id: s.id }));
+        recipients.forEach((r, i) =>
+          this.mockStore.notifications.push({
+            id: `NTF_BC_${Date.now()}_${i}`,
+            recipientRole: r.role,
+            recipientId: r.id,
+            entityType: 'SYSTEM',
+            entityId: payload.periodId,
+            title: payload.title.trim(),
+            message: payload.message.trim(),
+            isRead: false,
+            createdAt: sentAt,
+          }),
+        );
+        return { recipientCount: recipients.length, sentAt };
+      },
+    );
+  }
+
+  public async importStudents(payload: ImportStudentsPayload): Promise<ApiSuccessResponse<ImportStudentsResult>> {
+    return this.request(
+      '/admin/students/import',
+      { method: 'POST', body: JSON.stringify(payload) },
+      ImportStudentsResultSchema,
+      () => {
+        const existing = new Set(this.mockStore.students.map((s) => s.studentCode.toUpperCase()));
+        const seen = new Set<string>();
+        const rows = payload.rows.map((raw, index) => {
+          const code = raw.studentCode.trim().toUpperCase();
+          const gpa = Number(raw.gpa.trim().replace(',', '.'));
+          const major = raw.major.trim().toUpperCase();
+          const phone = raw.phone.replace(/[\s.-]/g, '');
+          const base = { rowNumber: index + 1, studentCode: code, fullName: raw.fullName.trim() };
+          const ok =
+            /^[A-Z]{2}\d{6}$/.test(code) &&
+            base.fullName.length >= 3 &&
+            ['KTPM', 'ATTT', 'AI'].includes(major) &&
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.email.trim()) &&
+            /^\+?\d{8,15}$/.test(phone) &&
+            Number.isFinite(gpa) && gpa >= 0 && gpa <= 4 && !seen.has(code);
+          seen.add(code);
+          if (!ok) return { ...base, status: 'ERROR' as const, message: 'Dữ liệu không hợp lệ' };
+          if (existing.has(code)) {
+            return { ...base, status: 'EXISTING' as const, message: 'Đã có trong hệ thống, bỏ qua' };
+          }
+          if (!payload.dryRun) {
+            this.mockStore.students.push({
+              id: `SV_${code}`,
+              studentCode: code,
+              fullName: base.fullName,
+              major: major as StudentProfile['major'],
+              email: raw.email.trim().toLowerCase(),
+              phone,
+              gpa,
+              cvFileName: `CV_HocVu_${code}.pdf`,
+              cvFileUrl: `/assets/cv/academic/CV_HocVu_${code}.pdf`,
+              cvSizeBytes: 180_000,
+              skills: [],
+            });
+          }
+          return { ...base, status: 'VALID' as const };
+        });
+        const validCount = rows.filter((r) => r.status === 'VALID').length;
+        return {
+          dryRun: payload.dryRun,
+          validCount,
+          existingCount: rows.filter((r) => r.status === 'EXISTING').length,
+          errorCount: rows.filter((r) => r.status === 'ERROR').length,
+          createdCount: payload.dryRun ? 0 : validCount,
+          rows,
+        };
+      },
+    );
+  }
+
+  // ==========================================================================
+  // Accounts & passwords
+  // ==========================================================================
+
+  public isMockMode(): boolean {
+    return this.preferMock;
+  }
+
+  private mockAccounts: AccountSummary[] | null = null;
+
+  private getMockAccounts(): AccountSummary[] {
+    this.mockAccounts ??= SEED_AUTH_ACCOUNTS.map((a) => ({
+      id: `ACC_${a.userId}`,
+      userId: a.userId,
+      role: a.role,
+      email: a.email,
+      displayName: a.displayName,
+      ...(a.subtitle ? { subtitle: a.subtitle } : {}),
+      hasPassword: true,
+      isLocked: Boolean(a.isLocked),
+      mustChangePassword: false,
+      createdAt: nowIsoPlus7(),
+      lastLoginAt: null,
+    }));
+    return this.mockAccounts;
+  }
+
+  /** Changes the signed-in user's password; the server ends other sessions and returns a new token. */
+  public async changePassword(payload: ChangePasswordPayload): Promise<ApiSuccessResponse<LoginResponseData>> {
+    const parsed = ChangePasswordPayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new OjtClientError(
+        makeErrorResponse('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Mật khẩu không hợp lệ'),
+        400,
+      );
+    }
+    const res = await this.request(
+      '/auth/change-password',
+      { method: 'POST', body: JSON.stringify(parsed.data) },
+      LoginResponseDataSchema,
+      () => {
+        if (!this.session) {
+          throw new OjtClientError(makeErrorResponse('UNAUTHORIZED', 'Vui lòng đăng nhập'), 401);
+        }
+        const { mustChangePassword: _done, ...user } = this.session.user;
+        return { token: `mock-token-${user.userId}-${Date.now()}`, user };
+      },
+    );
+    this.applySession(res.data);
+    return res;
+  }
+
+  public async listAccounts(): Promise<ApiSuccessResponse<AccountSummary[]>> {
+    return this.request('/admin/accounts', { method: 'GET' }, z.array(AccountSummarySchema), () =>
+      structuredClone(this.getMockAccounts()),
+    );
+  }
+
+  public async createAccount(payload: CreateAccountPayload): Promise<ApiSuccessResponse<AccountCredentialResult>> {
+    return this.request(
+      '/admin/accounts',
+      { method: 'POST', body: JSON.stringify(payload) },
+      AccountCredentialResultSchema,
+      () => {
+        const list = this.getMockAccounts();
+        if (list.some((a) => a.email === payload.email.trim().toLowerCase())) {
+          throw new OjtClientError(makeErrorResponse('CONFLICT_DUPLICATE_SUBMISSION', 'Email này đã có tài khoản'), 409);
+        }
+        const account: AccountSummary = {
+          id: `ACC_${Date.now()}`,
+          userId: payload.role === 'ADMIN' ? 'ADMIN_01' : payload.linkedId ?? 'UNKNOWN',
+          role: payload.role,
+          email: payload.email.trim().toLowerCase(),
+          displayName: payload.displayName.trim(),
+          hasPassword: true,
+          isLocked: false,
+          mustChangePassword: true,
+          createdAt: nowIsoPlus7(),
+          lastLoginAt: null,
+        };
+        list.push(account);
+        return { account, temporaryPassword: 'MockTemp2027' };
+      },
+    );
+  }
+
+  public async resetAccountPassword(id: string): Promise<ApiSuccessResponse<AccountCredentialResult>> {
+    return this.request(
+      `/admin/accounts/${encodeURIComponent(id)}/reset-password`,
+      { method: 'POST' },
+      AccountCredentialResultSchema,
+      () => {
+        const account = this.getMockAccounts().find((a) => a.id === id);
+        if (!account) throw new OjtClientError(makeErrorResponse('NOT_FOUND', 'Không tìm thấy tài khoản'), 404);
+        Object.assign(account, { hasPassword: true, mustChangePassword: true });
+        return { account: structuredClone(account), temporaryPassword: 'MockTemp2027' };
+      },
+    );
+  }
+
+  public async updateAccount(id: string, payload: UpdateAccountPayload): Promise<ApiSuccessResponse<AccountSummary>> {
+    return this.request(
+      `/admin/accounts/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      AccountSummarySchema,
+      () => {
+        const account = this.getMockAccounts().find((a) => a.id === id);
+        if (!account) throw new OjtClientError(makeErrorResponse('NOT_FOUND', 'Không tìm thấy tài khoản'), 404);
+        Object.assign(account, payload);
+        return structuredClone(account);
+      },
+    );
+  }
+
+  // ==========================================================================
+  // CV files
+  // ==========================================================================
+
+  private authHeaders(): Headers {
+    const headers = new Headers();
+    if (this.session?.token) headers.set('Authorization', `Bearer ${this.session.token}`);
+    else {
+      headers.set('x-user-role', this.auth.role);
+      headers.set('x-user-id', this.auth.userId);
+    }
+    return headers;
+  }
+
+  /** Keeps the signed-in student's cached profile in step after an upload. */
+  private refreshSessionStudent(profile: StudentProfile): void {
+    if (!this.session || this.session.user.userId !== profile.id) return;
+    this.applySession({ ...this.session, user: { ...this.session.user, studentProfile: profile } });
+  }
+
+  /** Student edits phone, skills and the optional GPA (null clears it). */
+  public async updateMyProfile(payload: UpdateStudentProfilePayload): Promise<StudentProfile> {
+    const parsed = UpdateStudentProfilePayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new OjtClientError(
+        makeErrorResponse('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Thông tin chưa hợp lệ'),
+        400,
+      );
+    }
+    const res = await this.request(
+      '/students/me',
+      { method: 'PATCH', body: JSON.stringify(parsed.data) },
+      StudentProfileSchema,
+      () => {
+        const student = this.mockStore.students.find((s) => s.id === this.auth.userId);
+        if (!student) throw new OjtClientError(makeErrorResponse('NOT_FOUND', 'Không tìm thấy hồ sơ'), 404);
+        if (parsed.data.phone !== undefined) student.phone = parsed.data.phone;
+        if (parsed.data.skills !== undefined) student.skills = [...new Set(parsed.data.skills)];
+        if (parsed.data.gpa === null) delete student.gpa;
+        else if (parsed.data.gpa !== undefined) student.gpa = parsed.data.gpa;
+        return structuredClone(student);
+      },
+    );
+    this.refreshSessionStudent(res.data);
+    return res.data;
+  }
+
+  /** Uploads a PDF CV (≤ 5 MB) for the signed-in student and returns the updated profile. */
+  public async uploadCv(file: File): Promise<StudentProfile> {
+    if (file.size === 0) {
+      throw new OjtClientError(makeErrorResponse('VALIDATION_ERROR', 'Tệp CV trống'), 400);
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new OjtClientError(makeErrorResponse('VALIDATION_ERROR', 'Tệp CV vượt quá 5 MB'), 400);
+    }
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+      throw new OjtClientError(makeErrorResponse('VALIDATION_ERROR', 'Chỉ nhận tệp PDF'), 400);
+    }
+
+    if (this.preferMock) {
+      const student = this.mockStore.students.find((s) => s.id === this.auth.userId);
+      if (!student) throw new OjtClientError(makeErrorResponse('NOT_FOUND', 'Không tìm thấy hồ sơ'), 404);
+      Object.assign(student, { cvFileName: file.name, cvFileUrl: URL.createObjectURL(file), cvSizeBytes: file.size });
+      const profile = structuredClone(student);
+      this.refreshSessionStudent(profile);
+      return profile;
+    }
+
+    const headers = this.authHeaders();
+    headers.set('Content-Type', 'application/pdf');
+    headers.set('X-File-Name', encodeURIComponent(file.name));
+    let res: Response;
+    try {
+      res = await fetch(`${this.baseUrl}/students/me/cv`, { method: 'PUT', headers, body: file });
+    } catch {
+      throw new OjtClientError(makeErrorResponse('INTERNAL_ERROR', 'Không kết nối được máy chủ OJT'), 0);
+    }
+    const json: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+      const parsed = ApiErrorResponseSchema.safeParse(json);
+      throw new OjtClientError(
+        parsed.success ? parsed.data : makeErrorResponse('INTERNAL_ERROR', `HTTP ${res.status}`),
+        res.status,
+      );
+    }
+    const parsed = createApiSuccessSchema(StudentProfileSchema).safeParse(json);
+    if (!parsed.success) {
+      throw new OjtClientError(makeErrorResponse('VALIDATION_ERROR', 'Phản hồi API không khớp contract schema'), 500);
+    }
+    this.refreshSessionStudent(parsed.data.data);
+    return parsed.data.data;
+  }
+
+  /**
+   * Returns a local object URL for a CV so it can be opened in a new tab: stored CVs need the
+   * login token, which a plain link cannot send. Revoke it with URL.revokeObjectURL when done.
+   */
+  public async getCvObjectUrl(cvFileUrl: string): Promise<string> {
+    if (cvFileUrl.startsWith('blob:')) return cvFileUrl;
+    if (!isUploadedCvUrl(cvFileUrl)) {
+      throw new OjtClientError(
+        makeErrorResponse('NOT_FOUND', 'Sinh viên chưa tải CV lên hệ thống (đang dùng thông tin CV mặc định)'),
+        404,
+      );
+    }
+    let res: Response;
+    try {
+      res = await fetch(cvFileUrl, { headers: this.authHeaders() });
+    } catch {
+      throw new OjtClientError(makeErrorResponse('INTERNAL_ERROR', 'Không kết nối được máy chủ OJT'), 0);
+    }
+    if (!res.ok) {
+      const json: unknown = await res.json().catch(() => null);
+      const parsed = ApiErrorResponseSchema.safeParse(json);
+      throw new OjtClientError(
+        parsed.success ? parsed.data : makeErrorResponse('NOT_FOUND', 'Không mở được tệp CV'),
+        res.status,
+      );
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+  }
+}
+
+/** True for CVs uploaded through the app (as opposed to seeded or academic placeholders). */
+export function isUploadedCvUrl(url: string): boolean {
+  return url.startsWith('/api/cv-files/') || url.startsWith('blob:');
 }
 
 export const ojtApiClient = new OjtApiClient({

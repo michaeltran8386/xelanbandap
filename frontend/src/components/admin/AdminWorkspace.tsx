@@ -1,5 +1,6 @@
 import type {
   AdminOverviewSummary,
+  CompanyProfile,
   InvitationItem,
   NotificationItem,
   OjtPeriod,
@@ -9,17 +10,22 @@ import type {
   StudentProfile,
   StudentStatusSummary,
 } from '@shared/contracts/ojt-contract';
-import { Check, FileText, Mail, Phone, Send, XCircle } from 'lucide-react';
+import { FileText, Mail, Phone, Send, XCircle } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
-import { ojtApiClient } from '../../api/ojt-client';
+import { isUploadedCvUrl, ojtApiClient } from '../../api/ojt-client';
+import { CvOpenButton } from '../shared/CvOpenButton';
 import type { AnyApplicationRecord, AnyInterviewRecord } from '../cards/ApplicationStatusCards';
 import { OjtDialog, PositionDetailModal } from '../modal/PositionDetailModal';
 import { AdminAllocationTab } from './AdminAllocationTab';
+import { AdminAutoAllocationPanel } from './AdminAutoAllocationPanel';
+import { AdminPeriodsTab } from './AdminPeriodsTab';
+import { AdminAccountsTab } from './AdminAccountsTab';
 import { AdminApplicationsTab } from './AdminApplicationsTab';
 import { AdminCompaniesTab } from './AdminCompaniesTab';
 import {
   buildCompanySummaries,
   buildStudentsCsv,
+  formatGpa,
   STUDENT_PERIOD_META,
   triggerCsvDownload,
   type AdminTabId,
@@ -31,6 +37,8 @@ export interface AdminWorkspaceProps {
   activeTab: AdminTabId;
   onChangeTab: (tab: AdminTabId) => void;
   activePeriod: OjtPeriod | null;
+  periods: readonly OjtPeriod[];
+  companies: readonly CompanyProfile[];
   serverTime: string;
   positions: readonly PositionItem[];
   applications: readonly AnyApplicationRecord[];
@@ -47,6 +55,8 @@ export function AdminWorkspace({
   activeTab,
   onChangeTab,
   activePeriod,
+  periods,
+  companies,
   serverTime,
   positions,
   applications,
@@ -84,7 +94,7 @@ export function AdminWorkspace({
 
   const students = adminOverview?.students ?? [];
   const availablePositions = adminOverview?.availablePositions ?? [];
-  const companySummaries = useMemo(() => buildCompanySummaries(positions), [positions]);
+  const companySummaries = useMemo(() => buildCompanySummaries(positions, companies), [positions, companies]);
   const positionById = useMemo(
     () => new Map(positions.map((p) => [p.id, p])),
     [positions],
@@ -253,6 +263,7 @@ export function AdminWorkspace({
           onInspectStudentCv={(student, status) => setCvPreview({ student, status })}
           onAllocateStudent={openAllocationForStudent}
           onInspectStudentApplications={openApplicationsForStudent}
+          onRefresh={onRefresh}
           onOpenSendToCompany={(rows) => {
             setTargetCompanyId(companySummaries[0]?.profile.id ?? 'COMP_FPT');
             setSendToCompanyRows(rows);
@@ -294,6 +305,22 @@ export function AdminWorkspace({
           }}
           onInspectApplicationsForCompany={openApplicationsForCompany}
           onInspectApplicationsForPosition={openApplicationsForPosition}
+        />
+      )}
+
+      {activeTab === 'admin-accounts' && (
+        <AdminAccountsTab companySummaries={companySummaries} students={students} />
+      )}
+
+      {activeTab === 'admin-periods' && (
+        <AdminPeriodsTab periods={periods} serverTime={serverTime} onRefresh={onRefresh} />
+      )}
+
+      {activeTab === 'admin-allocation' && (
+        <AdminAutoAllocationPanel
+          activePeriod={activePeriod}
+          availablePositions={availablePositions}
+          onRefresh={onRefresh}
         />
       )}
 
@@ -381,7 +408,7 @@ export function AdminWorkspace({
                   {cvPreview.student.fullName} · {cvPreview.student.studentCode}
                 </p>
                 <p className="text-xs text-[#5B8797]">
-                  Ngành {cvPreview.student.major} · GPA {cvPreview.student.gpa.toFixed(2)}
+                  Ngành {cvPreview.student.major} · GPA {formatGpa(cvPreview.student.gpa)}
                 </p>
               </div>
               <span
@@ -430,19 +457,17 @@ export function AdminWorkspace({
                       {cvPreview.student.cvFileName}
                     </p>
                     <p className="text-[11px] text-[#5B8797]">
-                      Định dạng PDF · {(cvPreview.student.cvSizeBytes / 1024 / 1024).toFixed(2)} MB ·
-                      Đường dẫn: {cvPreview.student.cvFileUrl}
+                      {isUploadedCvUrl(cvPreview.student.cvFileUrl)
+                        ? `PDF · ${(cvPreview.student.cvSizeBytes / 1024 / 1024).toFixed(2)} MB · sinh viên đã tải lên`
+                        : 'Chưa tải CV lên (đang dùng thông tin CV mặc định / CV học vụ)'}
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                  <Check size={12} aria-hidden="true" />
-                  Hồ sơ hợp lệ
-                </span>
+                {isUploadedCvUrl(cvPreview.student.cvFileUrl) && (
+                  <CvOpenButton cvFileUrl={cvPreview.student.cvFileUrl} />
+                )}
               </div>
-              <p className="mt-2.5 text-[11px] text-[#5B8797]">
-                Ghi chú: File CV trong bản lab đang dùng đường dẫn mẫu từ seed (`OJT_SEED`), sẵn sàng ghép endpoint tải PDF thật khi triển khai storage.
-              </p>
+
             </div>
           </div>
         </OjtDialog>

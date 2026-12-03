@@ -16,8 +16,12 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import type { BroadcastAudience } from '@shared/contracts/ojt-contract';
+import { ojtApiClient } from '../../api/ojt-client';
+import { AdminStudentImportDialog } from './AdminStudentImportDialog';
 import {
   buildStudentsCsv,
+  formatGpa,
   STUDENT_PERIOD_META,
   triggerCsvDownload,
 } from './admin-helpers';
@@ -39,9 +43,19 @@ export interface AdminStudentsTabProps {
   onAllocateStudent: (studentId: string) => void;
   onInspectStudentApplications: (studentId: string) => void;
   onOpenSendToCompany: (selectedStudents: readonly StudentStatusSummary[]) => void;
+  onRefresh: () => Promise<void>;
 }
 
-type AudienceKey = 'NOT_APPLIED' | 'AWAITING_SCHOOL' | 'IN_PROGRESS' | 'SELECTED' | 'ALL';
+type AudienceKey = 'NOT_APPLIED' | 'AWAITING_SCHOOL' | 'IN_PROGRESS' | 'SELECTED' | 'ALL' | 'ALL_COMPANIES';
+
+const AUDIENCE_TO_API: Record<AudienceKey, BroadcastAudience> = {
+  NOT_APPLIED: 'NOT_APPLIED',
+  AWAITING_SCHOOL: 'AWAITING_SCHOOL',
+  IN_PROGRESS: 'IN_PROGRESS',
+  SELECTED: 'SELECTED_STUDENTS',
+  ALL: 'ALL_STUDENTS',
+  ALL_COMPANIES: 'ALL_COMPANIES',
+};
 
 const TEMPLATES: ReadonlyArray<{
   id: string;
@@ -84,7 +98,11 @@ export function AdminStudentsTab({
   onAllocateStudent,
   onInspectStudentApplications,
   onOpenSendToCompany,
+  onRefresh,
 }: AdminStudentsTabProps) {
+  const [importOpen, setImportOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StudentPeriodStatus | 'ALL'>('ALL');
   const [majorFilter, setMajorFilter] = useState<MajorCode | 'ALL'>('ALL');
@@ -94,8 +112,6 @@ export function AdminStudentsTab({
   const [activeTemplateId, setActiveTemplateId] = useState<string>('remind-form');
   const [title, setTitle] = useState(TEMPLATES[0].title);
   const [message, setMessage] = useState(TEMPLATES[0].message);
-  const [sendEmail, setSendEmail] = useState(true);
-  const [sendInApp, setSendInApp] = useState(true);
   const [dispatchHistory, setDispatchHistory] = useState<DispatchedAnnouncement[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -157,7 +173,7 @@ export function AdminStudentsTab({
   }, [students, filteredStudents, selectedIds]);
 
   const audienceTargets = useMemo(() => {
-    if (audience === 'ALL') return students;
+    if (audience === 'ALL' || audience === 'ALL_COMPANIES') return students;
     if (audience === 'SELECTED') {
       return students.filter(({ student }) => selectedIds.has(student.id));
     }
@@ -191,9 +207,33 @@ export function AdminStudentsTab({
     setFeedback(`Đã xuất CSV gồm ${selectedRows.length} sinh viên.`);
   };
 
-  const handleSendAnnouncement = (event: FormEvent<HTMLFormElement>) => {
+  const handleSendAnnouncement = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!title.trim() || !message.trim() || audienceTargets.length === 0) return;
+    setSendError(null);
+    if (!activePeriod) return;
+    if (title.trim().length < 5 || message.trim().length < 10) {
+      setSendError('Tiêu đề cần ít nhất 5 ký tự và nội dung ít nhất 10 ký tự.');
+      return;
+    }
+    if (audience !== 'ALL_COMPANIES' && audienceTargets.length === 0) return;
+
+    let recipientCount = 0;
+    setSending(true);
+    try {
+      const res = await ojtApiClient.broadcastNotification({
+        periodId: activePeriod.id,
+        audience: AUDIENCE_TO_API[audience],
+        ...(audience === 'SELECTED' ? { studentIds: [...selectedIds] } : {}),
+        title: title.trim(),
+        message: message.trim(),
+      });
+      recipientCount = res.data.recipientCount;
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'Không gửi được thông báo.');
+      return;
+    } finally {
+      setSending(false);
+    }
 
     const labels: Record<AudienceKey, string> = {
       NOT_APPLIED: 'SV chưa điền form',
@@ -201,12 +241,13 @@ export function AdminStudentsTab({
       IN_PROGRESS: 'SV đang ứng tuyển (NV1/NV2)',
       SELECTED: 'SV đã chọn trong bảng',
       ALL: 'Tất cả sinh viên trong đợt',
+      ALL_COMPANIES: 'Tất cả doanh nghiệp',
     };
 
     const entry: DispatchedAnnouncement = {
       id: `ANN_${Date.now()}`,
       targetLabel: labels[audience],
-      recipientCount: audienceTargets.length,
+      recipientCount,
       title: title.trim(),
       message: message.trim(),
       sentAt: new Intl.DateTimeFormat('vi-VN', {
@@ -216,10 +257,8 @@ export function AdminStudentsTab({
       }).format(new Date()),
     };
 
-    setDispatchHistory((prev) => [entry, ...prev.slice(0, 2)]);
-    setFeedback(
-      `Đã ghi nhận thông báo "${entry.title}" gửi tới ${entry.recipientCount} sinh viên (${entry.targetLabel}).`,
-    );
+    setDispatchHistory((prev) => [entry, ...prev.slice(0, 4)]);
+    setFeedback(`Đã gửi "${entry.title}" tới ${entry.recipientCount} người nhận (${entry.targetLabel}).`);
   };
 
   return (
@@ -277,6 +316,14 @@ export function AdminStudentsTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#002941] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#003b5c]"
+          >
+            <UserPlus size={14} aria-hidden="true" />
+            Nhập danh sách SV
+          </button>
           <button
             type="button"
             onClick={handleExportCsv}
@@ -393,7 +440,7 @@ export function AdminStudentsTab({
                             {student.major}
                           </span>
                           <p className="mt-1 text-xs font-semibold text-[#334E5C] tabular-nums">
-                            GPA: {student.gpa.toFixed(2)}
+                            GPA: {formatGpa(student.gpa)}
                           </p>
                         </td>
                         <td className="px-2.5 py-3.5 align-top">
@@ -505,7 +552,7 @@ export function AdminStudentsTab({
             </div>
           </div>
 
-          <form onSubmit={handleSendAnnouncement} className="space-y-3.5 text-sm">
+          <form onSubmit={(e) => void handleSendAnnouncement(e)} className="space-y-3.5 text-sm">
             <label className="block space-y-1">
               <span className="text-xs font-bold text-[#002941]">Nhóm người nhận mục tiêu</span>
               <select
@@ -526,6 +573,7 @@ export function AdminStudentsTab({
                   SV đã tick chọn trong bảng ({selectedIds.size})
                 </option>
                 <option value="ALL">Tất cả sinh viên ({students.length})</option>
+                <option value="ALL_COMPANIES">Tất cả doanh nghiệp đối tác</option>
               </select>
             </label>
 
@@ -571,42 +619,31 @@ export function AdminStudentsTab({
               />
             </label>
 
-            <div className="space-y-1.5 text-xs text-[#334E5C]">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={sendInApp}
-                  onChange={(e) => setSendInApp(e.target.checked)}
-                />
-                <span>Hiển thị trên cổng Sinh viên (in-app)</span>
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={sendEmail}
-                  onChange={(e) => setSendEmail(e.target.checked)}
-                />
-                <span>Kèm thông báo qua email FPTU</span>
-              </label>
-            </div>
+            {sendError && (
+              <p role="alert" className="text-xs font-semibold text-[#9F2C2C]">{sendError}</p>
+            )}
 
             <button
               type="submit"
-              disabled={audienceTargets.length === 0}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#002941] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#003b5c] disabled:opacity-50"
+              disabled={sending || !activePeriod || (audience !== 'ALL_COMPANIES' && audienceTargets.length === 0)}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#002941] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#003b5c] disabled:opacity-50"
             >
               <Send size={14} aria-hidden="true" />
-              Gửi thông báo tới {audienceTargets.length} sinh viên
+              {sending
+                ? 'Đang gửi…'
+                : audience === 'ALL_COMPANIES'
+                  ? 'Gửi tới tất cả doanh nghiệp'
+                  : `Gửi thông báo tới ${audienceTargets.length} sinh viên`}
             </button>
             <p className="text-[11px] leading-relaxed text-[#5B8797]">
-              Lưu ý: API hiện tại phát thông báo tự động theo sự kiện; thông báo thủ công được ghi nhận trong phiên điều phối Admin.
+              Thông báo hiện trong chuông của người nhận ngay khi gửi. Hệ thống chưa gửi email.
             </p>
           </form>
 
           {dispatchHistory.length > 0 && (
             <div className="space-y-2 border-t border-[#DCE7EC] pt-3">
               <h3 className="text-[11px] font-bold uppercase tracking-wide text-[#5B8797]">
-                Lịch sử gửi trong phiên
+                Đã gửi gần đây
               </h3>
               {dispatchHistory.map((item) => (
                 <div
@@ -623,6 +660,16 @@ export function AdminStudentsTab({
           )}
         </aside>
       </div>
+
+      {importOpen && (
+        <AdminStudentImportDialog
+          onClose={() => setImportOpen(false)}
+          onImported={async (count) => {
+            setFeedback(`Đã nhập ${count} sinh viên kèm CV học vụ mặc định.`);
+            await onRefresh();
+          }}
+        />
+      )}
     </div>
   );
 }

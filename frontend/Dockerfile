@@ -21,6 +21,9 @@ RUN rm -rf src/__tests__
 # Use the real backend instead of the in-browser mock store
 ARG VITE_USE_MOCK_API=false
 ENV VITE_USE_MOCK_API=${VITE_USE_MOCK_API}
+# Shows the demo account buttons (shared demo password) on the login page. Off for real deployments.
+ARG VITE_SHOW_DEMO_LOGINS=false
+ENV VITE_SHOW_DEMO_LOGINS=${VITE_SHOW_DEMO_LOGINS}
 RUN npm run build
 
 FROM nginx:1.27-alpine

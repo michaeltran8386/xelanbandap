@@ -20,6 +20,7 @@ import {
   INVITATION_STATUS_LABELS,
   type CompanySummary,
 } from './admin-helpers';
+import { Pagination, usePagination } from '../shared/Pagination';
 
 export interface AdminApplicationsTabProps {
   applications: readonly AnyApplicationRecord[];
@@ -112,6 +113,10 @@ export function AdminApplicationsTab({
     search,
     positionById,
   ]);
+  const paged = usePagination(
+    filteredApplications,
+    `${companyFilter}|${positionFilter}|${priorityFilter}|${statusFilter}|${search}`,
+  );
 
   const activePlacements = useMemo(
     () => placements.filter((p) => p.status === 'ACTIVE'),
@@ -298,7 +303,7 @@ export function AdminApplicationsTab({
                 </td>
               </tr>
             ) : (
-              filteredApplications.map((app) => {
+              paged.pageItems.map((app) => {
                 const pos = positionById.get(app.positionId);
                 const interview = interviewByAppId.get(app.id);
                 const invitation = invitationByAppId.get(app.id);
@@ -415,6 +420,17 @@ export function AdminApplicationsTab({
             )}
           </tbody>
         </table>
+      </div>
+      <div className="px-4 pb-3">
+          <Pagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onChange={paged.setPage}
+            label="đơn"
+          />
       </div>
     </section>
   );

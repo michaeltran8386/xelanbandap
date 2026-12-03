@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ojtApiClient } from '../../api/ojt-client';
 import { OjtDialog } from '../modal/PositionDetailModal';
 import { formatDateTimeVi, type CompanySummary } from './admin-helpers';
+import { Pagination, usePagination } from '../shared/Pagination';
 
 export interface AdminAccountsTabProps {
   companySummaries: readonly CompanySummary[];
@@ -66,6 +67,8 @@ export function AdminAccountsTab({ companySummaries, students }: AdminAccountsTa
         (!q || `${a.email} ${a.displayName} ${a.subtitle ?? ''}`.toLowerCase().includes(q)),
     );
   }, [accounts, roleFilter, search]);
+
+  const paged = usePagination(filtered, `${roleFilter}|${search}`);
 
   const counts = useMemo(() => {
     const c = { ALL: accounts.length, ADMIN: 0, COMPANY: 0, STUDENT: 0 };
@@ -230,7 +233,7 @@ export function AdminAccountsTab({ companySummaries, students }: AdminAccountsTa
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((a) => {
+                {paged.pageItems.map((a) => {
                   const st = statusOf(a);
                   return (
                     <tr key={a.id} className="border-b border-[#EEF5F7] align-middle">
@@ -273,6 +276,15 @@ export function AdminAccountsTab({ companySummaries, students }: AdminAccountsTa
             </table>
           </div>
         )}
+        <Pagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onChange={paged.setPage}
+            label="tài khoản"
+          />
       </section>
 
       {creating && (

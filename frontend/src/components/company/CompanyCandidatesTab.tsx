@@ -15,6 +15,7 @@ import {
   Search,
   ShieldCheck,
   UserCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -32,6 +33,12 @@ import {
   INVITATION_STATUS_LABELS,
 } from '../shared/ojt-ui-helpers';
 import { CvOpenButton } from '../shared/CvOpenButton';
+import { Pagination, usePagination } from '../shared/Pagination';
+
+/** Skills compare case-insensitively (React = react = REACT), extra spaces ignored. */
+function normalizeSkill(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+}
 
 export interface CompanyCandidatesTabProps {
   serverTime: string;
@@ -64,6 +71,9 @@ export function CompanyCandidatesTab({
 }: CompanyCandidatesTabProps) {
   const [statusFilter, setStatusFilter] = useState<CandidateStatusFilter>('ALL');
   const [search, setSearch] = useState('');
+  const [skillFilter, setSkillFilter] = useState<string[]>([]);
+  const [skillDraft, setSkillDraft] = useState('');
+  const [sortOrder, setSortOrder] = useState<'NEWEST' | 'OLDEST'>('NEWEST');
   const [selectedAppId, setSelectedAppId] = useState<string>('');
   const [noteDraft, setNoteDraft] = useState('');
   const [savingNote, setSavingNote] = useState(false);
@@ -102,26 +112,58 @@ export function CompanyCandidatesTab({
             app.status !== 'WAITING' &&
             (!selectedPositionId || app.positionId === selectedPositionId),
         )
-        .sort(
-          (a, b) =>
-            Date.parse(b.activatedAt ?? b.submittedAt) -
-            Date.parse(a.activatedAt ?? a.submittedAt),
-        ),
+        ,
     [applications, selectedPositionId],
   );
 
-  const filteredApps = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return positionScopedApps.filter((app) => {
-      if (statusFilter !== 'ALL' && app.status !== statusFilter) return false;
-      if (q) {
-        const hay =
-          `${app.snapshot.fullName} ${app.snapshot.studentCode} ${app.snapshot.skills.join(' ')}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+  // Every skill seen among these candidates, case-insensitively de-duplicated, most common first.
+  const skillOptions = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const app of positionScopedApps) {
+      for (const raw of app.snapshot.skills) {
+        const key = normalizeSkill(raw);
+        if (!key) continue;
+        const entry = counts.get(key);
+        if (entry) entry.count += 1;
+        else counts.set(key, { label: raw.trim(), count: 1 });
       }
-      return true;
-    });
-  }, [positionScopedApps, statusFilter, search]);
+    }
+    return [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'vi'));
+  }, [positionScopedApps]);
+
+  const addSkillFilter = (raw: string) => {
+    const value = raw.trim();
+    if (!value) return;
+    if (!skillFilter.some((s) => normalizeSkill(s) === normalizeSkill(value))) {
+      setSkillFilter([...skillFilter, value]);
+    }
+    setSkillDraft('');
+  };
+
+  // Time the company received the application (an NV2 counts from its activation).
+  const receivedAt = (app: AnyApplicationRecord) => Date.parse(app.activatedAt ?? app.submittedAt);
+
+  const filteredApps = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase('vi');
+    const wantedSkills = skillFilter.map(normalizeSkill);
+    return positionScopedApps
+      .filter((app) => {
+        if (statusFilter !== 'ALL' && app.status !== statusFilter) return false;
+        if (q) {
+          const hay = `${app.snapshot.fullName} ${app.snapshot.studentCode}`.toLocaleLowerCase('vi');
+          if (!hay.includes(q)) return false;
+        }
+        // Every chosen skill must match one of the candidate's skills, ignoring upper/lower case.
+        const own = app.snapshot.skills.map(normalizeSkill);
+        return wantedSkills.every((w) => own.some((k) => k.includes(w)));
+      })
+      .sort((a, b) => (sortOrder === 'NEWEST' ? receivedAt(b) - receivedAt(a) : receivedAt(a) - receivedAt(b)));
+  }, [positionScopedApps, statusFilter, search, skillFilter, sortOrder]);
+
+  const paged = usePagination(
+    filteredApps,
+    `${selectedPositionId}|${statusFilter}|${search}|${skillFilter.join(',')}|${sortOrder}`,
+  );
 
   useEffect(() => {
     if (
@@ -133,6 +175,13 @@ export function CompanyCandidatesTab({
       setSelectedAppId('');
     }
   }, [filteredApps, selectedAppId]);
+
+  // Changing page shows the first candidate of that page in the inspector.
+  useEffect(() => {
+    const first = paged.pageItems[0];
+    if (first && !paged.pageItems.some((a) => a.id === selectedAppId)) setSelectedAppId(first.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paged.page]);
 
   const activeApp = useMemo(
     () => filteredApps.find((a) => a.id === selectedAppId) ?? null,
@@ -379,11 +428,93 @@ export function CompanyCandidatesTab({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm tên SV, MSSV, kỹ năng..."
+              placeholder="Tìm tên SV hoặc MSSV..."
               aria-label="Tìm ứng viên theo tên hoặc MSSV"
               className="w-full rounded-lg border border-[#DCE7EC] bg-[#F4F8FA] py-1.5 pl-8 pr-3 text-xs text-[#002941]"
             />
           </div>
+        </div>
+        <div className="flex flex-wrap items-start justify-between gap-3 border-t border-[#DCE7EC]/70 pt-3">
+          <div className="min-w-[260px] flex-1 space-y-2">
+            <label htmlFor="company-skill-filter" className="block text-xs font-bold uppercase tracking-wide text-[#5B8797]">
+              Lọc theo kỹ năng <span className="font-normal normal-case">(không phân biệt hoa thường, cần có đủ các kỹ năng đã chọn)</span>
+            </label>
+            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#DCE7EC] bg-[#F4F8FA] p-1.5">
+              {skillFilter.map((skill) => (
+                <span key={skill} className="inline-flex items-center gap-1 rounded-md bg-[#002941] py-0.5 pl-2.5 pr-1 text-xs font-semibold text-white">
+                  {skill}
+                  <button
+                    type="button"
+                    aria-label={`Bỏ lọc kỹ năng ${skill}`}
+                    onClick={() => setSkillFilter(skillFilter.filter((s) => s !== skill))}
+                    className="grid h-6 w-6 place-items-center rounded hover:bg-white/20"
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+              <input
+                id="company-skill-filter"
+                list="company-skill-options"
+                value={skillDraft}
+                onChange={(e) => setSkillDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ',') {
+                    e.preventDefault();
+                    addSkillFilter(skillDraft);
+                  } else if (e.key === 'Backspace' && !skillDraft && skillFilter.length) {
+                    setSkillFilter(skillFilter.slice(0, -1));
+                  }
+                }}
+                onBlur={() => addSkillFilter(skillDraft)}
+                placeholder={skillFilter.length ? 'Thêm kỹ năng…' : 'VD: react, sql (Enter để thêm)'}
+                className="min-h-9 min-w-[140px] flex-1 bg-transparent px-2 text-sm text-[#002941] focus:outline-none"
+              />
+              <datalist id="company-skill-options">
+                {skillOptions.map((o) => (
+                  <option key={o.label} value={o.label} />
+                ))}
+              </datalist>
+              {skillFilter.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSkillFilter([])}
+                  className="min-h-9 rounded-md px-2 text-xs font-semibold text-[#5B8797] hover:text-[#002941]"
+                >
+                  Xóa lọc
+                </button>
+              )}
+            </div>
+            {skillOptions.length > 0 && (
+              <div className="flex flex-wrap gap-1.5" aria-label="Kỹ năng phổ biến">
+                {skillOptions
+                  .filter((o) => !skillFilter.some((s) => normalizeSkill(s) === normalizeSkill(o.label)))
+                  .slice(0, 8)
+                  .map((o) => (
+                    <button
+                      key={o.label}
+                      type="button"
+                      onClick={() => addSkillFilter(o.label)}
+                      className="rounded-full border border-[#DCE7EC] bg-white px-2.5 py-1 text-xs font-medium text-[#334E5C] hover:border-[#002941]"
+                    >
+                      + {o.label} <span className="text-[#5B8797]">({o.count})</span>
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+          <label className="space-y-2 text-xs font-bold uppercase tracking-wide text-[#5B8797]" htmlFor="company-sort-order">
+            Thời gian nộp
+            <select
+              id="company-sort-order"
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as 'NEWEST' | 'OLDEST')}
+              className="block min-h-10 rounded-lg border border-[#DCE7EC] bg-[#F4F8FA] px-3 text-sm font-semibold normal-case tracking-normal text-[#002941]"
+            >
+              <option value="NEWEST">Nộp trễ nhất (mới nhất) trước</option>
+              <option value="OLDEST">Nộp sớm nhất trước</option>
+            </select>
+          </label>
         </div>
       </section>
 
@@ -440,7 +571,7 @@ export function CompanyCandidatesTab({
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredApps.map((app) => {
+              {paged.pageItems.map((app) => {
                 const pos = positionById.get(app.positionId);
                 const iv = interviewByAppId.get(app.id);
                 const inv = invitationByAppId.get(app.id);
@@ -533,6 +664,15 @@ export function CompanyCandidatesTab({
               })}
             </div>
           )}
+          <Pagination
+            page={paged.page}
+            pageCount={paged.pageCount}
+            total={paged.total}
+            from={paged.from}
+            to={paged.to}
+            onChange={paged.setPage}
+            label="hồ sơ"
+          />
         </section>
 
         {/* Right 5 cols: Candidate Profile, CV File & Decision Panel + Confirmed Placements */}

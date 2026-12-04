@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="vi" class="no-js">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OJT Placement Portal</title>
+  <meta name="description" content="OJT Placement Portal — hệ thống quản lý ứng tuyển và xác nhận vị trí thực tập OJT. Trang thuyết trình của nhóm xelancobandap." />
+  <meta name="theme-color" content="#002941" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23002941'/%3E%3Cg transform='translate(6 6.8) scale(0.8333)' fill='none' stroke='%23B6DFED' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16'/%3E%3Crect width='20' height='14' x='2' y='6' rx='2'/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip" href="#roles">Bỏ qua tới nội dung</a>
+
+  <!-- ============ HEADER ============ -->
+  <header class="topbar" id="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="#top" aria-label="OJT Placement Portal — về đầu trang">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /><rect width="20" height="14" x="2" y="6" rx="2" /></svg>
+        </span>
+        <span class="brand__text">
+          <strong>OJT <span>Placement Portal</span></strong>
+          <small>Quản lý ứng tuyển &amp; xác nhận vị trí</small>
+        </span>
+      </a>
+
+      <nav class="sectionnav" aria-label="Các phần thuyết trình">
+        <a href="#roles" data-nav="roles"><span>01</span>Vai trò</a>
+        <a href="#features" data-nav="features"><span>02</span>Chức năng</a>
+        <a href="#flows" data-nav="flows"><span>03</span>Nghiệp vụ</a>
+        <a href="#demo" data-nav="demo"><span>04</span>Live Demo</a>
+        <a href="#team" data-nav="team"><span>05</span>Team</a>
+      </nav>
+
+      <div class="topbar__actions">
+        <span class="keyhint" title="Điều hướng bằng bàn phím: ← → chuyển phần, 1–5 nhảy tới phần, D mở demo">
+          <kbd>←</kbd><kbd>→</kbd><span>·</span><kbd>1–5</kbd>
+        </span>
+        <a class="btn btn--ink btn--sm" href="/" target="_blank" rel="noopener">
+          Live Demo
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9" /></svg>
+        </a>
+      </div>
+    </div>
+    <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+  </header>
+
+  <main id="top">
+    <!-- ============ HERO ============ -->
+    <section class="hero" data-section="hero" aria-labelledby="heroTitle">
+      <div class="wrap">
+        <p class="eyebrow reveal"><span class="dot"></span>FPT University · Project Presentation</p>
+        <h1 id="heroTitle" class="hero__title reveal">
+          <span class="hero__ojt">OJT</span> Placement Portal
+        </h1>
+        <p class="hero__sub reveal">
+          Quản lý ứng tuyển &amp; xác nhận vị trí thực tập — từ lúc <b>nộp nguyện vọng</b> đến khi <b>có chỗ thực tập</b>,
+          trên một hệ thống cho <b>Sinh viên</b>, <b>Doanh nghiệp</b> và <b>Nhà trường</b>.
+        </p>
+        <div class="hero__cta reveal">
+          <a class="btn btn--ink btn--lg" href="#roles">
+            Bắt đầu thuyết trình
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+          </a>
+          <a class="btn btn--ghost btn--lg" href="/" target="_blank" rel="noopener">
+            Mở sản phẩm
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9" /></svg>
+          </a>
+        </div>
+
+        <ul class="pillars">
+          <li class="pillar reveal">
+            <span class="pillar__icon"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg></span>
+            <strong>Tìm vị trí</strong>
+            <span>Lọc theo ngành · hạn nộp · hình thức</span>
+          </li>
+          <li class="pillar reveal">
+            <span class="pillar__icon"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg></span>
+            <strong>Nộp NV1 + NV2</strong>
+            <span>Một lần mỗi đợt · chốt hồ sơ &amp; CV</span>
+          </li>
+          <li class="pillar reveal">
+            <span class="pillar__icon"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18M8 15l2.5 2L16 13" /></svg></span>
+            <strong>Phỏng vấn &amp; lời mời</strong>
+            <span>Không trùng lịch · có hạn phản hồi</span>
+          </li>
+          <li class="pillar reveal">
+            <span class="pillar__icon"><svg class="i" viewBox="0 0 24 24"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg></span>
+            <strong>Xếp chỗ thực tập</strong>
+            <span>Theo dõi tiến độ · phân bổ còn lại</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ 01 ROLES ============ -->
+    <section class="section" id="roles" data-section="roles" aria-labelledby="rolesTitle">
+      <div class="wrap">
+        <div class="section__head">
+          <div>
+            <p class="kicker reveal">01 · Vai trò &amp; phạm vi</p>
+            <h2 id="rolesTitle" class="reveal">3 vai trò, một quy trình OJT</h2>
+          </div>
+          <p class="tag reveal">3 vai trò · Tối đa 2 nguyện vọng · Quản lý trọn đợt OJT</p>
+        </div>
+
+        <p class="lead reveal">
+          Mỗi kỳ OJT, nhà trường mở một <b>đợt tuyển</b>. Doanh nghiệp đăng vị trí, sinh viên nộp nguyện vọng,
+          hai bên đi qua phỏng vấn và lời mời. Hệ thống ghi nhận trạng thái của từng bên để không ai bị bỏ sót.
+        </p>
+
+        <div class="roles">
+          <article class="role reveal">
+            <header class="role__head">
+              <span class="role__icon role__icon--student"><svg class="i" viewBox="0 0 24 24"><path d="M22 10L12 5 2 10l10 5 10-5z" /><path d="M6 12v5c3 2 9 2 12 0v-5" /></svg></span>
+              <h3>Sinh viên</h3>
+              <code>STUDENT</code>
+            </header>
+            <p class="role__goal">Tìm được chỗ thực tập phù hợp, biết rõ mình đang ở bước nào.</p>
+            <ul class="chips">
+              <li>Lọc vị trí theo ngành</li>
+              <li>Nộp NV1 + NV2</li>
+              <li>Tải CV PDF</li>
+              <li>Xác nhận / đổi ca PV</li>
+              <li>Nhận / từ chối lời mời</li>
+              <li>Theo dõi từng đơn</li>
+            </ul>
+            <footer class="role__foot">Đăng nhập bằng Google · 3 tab làm việc</footer>
+          </article>
+
+          <article class="role reveal">
+            <header class="role__head">
+              <span class="role__icon role__icon--company"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4" /></svg></span>
+              <h3>Doanh nghiệp</h3>
+              <code>COMPANY</code>
+            </header>
+            <p class="role__goal">Đơn vị tiếp nhận: tuyển đúng người, đúng số chỗ, đúng hạn.</p>
+            <ul class="chips">
+              <li>Đăng &amp; quản lý tin</li>
+              <li>Xem hồ sơ theo vị trí</li>
+              <li>Đề xuất lịch PV</li>
+              <li>Ghi kết quả PV</li>
+              <li>Gửi lời mời có hạn</li>
+              <li>Theo dõi SV đã nhận</li>
+            </ul>
+            <footer class="role__foot">Tài khoản do nhà trường cấp · 3 tab làm việc</footer>
+          </article>
+
+          <article class="role reveal">
+            <header class="role__head">
+              <span class="role__icon role__icon--admin"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /><path d="M9 12l2 2 4-4" /></svg></span>
+              <h3>Nhà trường</h3>
+              <code>ADMIN</code>
+            </header>
+            <p class="role__goal">Điều phối cả đợt: không sinh viên nào bị bỏ lại không có chỗ.</p>
+            <ul class="chips">
+              <li>Mở &amp; quản lý đợt OJT</li>
+              <li>Duyệt tin tuyển</li>
+              <li>Import sinh viên</li>
+              <li>Theo dõi 4 trạng thái SV</li>
+              <li>Phân bổ tự động</li>
+              <li>Quản lý tài khoản</li>
+            </ul>
+            <footer class="role__foot">Toàn quyền quan sát · 7 tab quản trị</footer>
+          </article>
+        </div>
+
+        <div class="statband reveal" role="list">
+          <div role="listitem">
+            <small>Phạm vi đào tạo</small>
+            <strong>KTPM · ATTT · AI</strong>
+            <span>3 chuyên ngành cùng tham gia trên một đợt OJT thống nhất</span>
+          </div>
+          <div role="listitem">
+            <small>Đăng ký nguyện vọng</small>
+            <strong>Tối đa 2 NV</strong>
+            <span>Chọn NV1 &amp; NV2; rớt NV1 tự động chuyển tiếp sang NV2</span>
+          </div>
+          <div role="listitem">
+            <small>Kiểm soát chỉ tiêu</small>
+            <strong>Chốt 1 vị trí / SV</strong>
+            <span>Nhận lời mời là giữ suất ngay, không vượt chỉ tiêu doanh nghiệp</span>
+          </div>
+          <div role="listitem">
+            <small>Cam kết cuối đợt</small>
+            <strong>100% có nơi OJT</strong>
+            <span>SV rớt 2 NV hoặc chưa nộp đều được Nhà trường phân bổ</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 02 FEATURES ============ -->
+    <section class="section section--quiet" id="features" data-section="features" aria-labelledby="featuresTitle">
+      <div class="wrap">
+        <div class="section__head">
+          <div>
+            <p class="kicker reveal">02 · Chức năng chính</p>
+            <h2 id="featuresTitle" class="reveal">Mỗi vai trò một không gian làm việc</h2>
+          </div>
+          <p class="tag reveal">Chọn vai trò để xem các tab</p>
+        </div>
+
+        <div class="appframe reveal">
+          <div class="appframe__bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div class="roletabs" role="tablist" aria-label="Chọn vai trò">
+              <button role="tab" id="tab-student" aria-controls="panel-student" aria-selected="true" data-role="student">Sinh viên</button>
+              <button role="tab" id="tab-company" aria-controls="panel-company" aria-selected="false" tabindex="-1" data-role="company">Doanh nghiệp</button>
+              <button role="tab" id="tab-admin" aria-controls="panel-admin" aria-selected="false" tabindex="-1" data-role="admin">Nhà trường</button>
+            </div>
+          </div>
+
+          <!-- Student -->
+          <div class="panel" role="tabpanel" id="panel-student" aria-labelledby="tab-student">
+            <div class="workspace workspace--3">
+              <div class="wscard">
+                <p class="wscard__tab">Tab 1</p>
+                <h3>Tổng quan</h3>
+                <ul>
+                  <li>Trạng thái OJT của tôi trong đợt</li>
+                  <li>Nhắc việc gấp: lịch PV, lời mời sắp hết hạn</li>
+                  <li>Tiến độ riêng của từng đơn NV1 / NV2</li>
+                  <li>Thông báo trong hệ thống</li>
+                </ul>
+              </div>
+              <div class="wscard">
+                <p class="wscard__tab">Tab 2</p>
+                <h3>Tìm vị trí</h3>
+                <ul>
+                  <li>Lọc theo ngành, hình thức Onsite / Hybrid / Remote</li>
+                  <li>Lọc theo số ngày còn lại &amp; từ khóa</li>
+                  <li>Xem chi tiết yêu cầu, quyền lợi, số chỗ trống</li>
+                  <li>Chọn vị trí làm NV1 hoặc NV2</li>
+                </ul>
+              </div>
+              <div class="wscard">
+                <p class="wscard__tab">Tab 3</p>
+                <h3>Hồ sơ &amp; Form nộp CV</h3>
+                <ul>
+                  <li>Cập nhật hồ sơ cá nhân</li>
+                  <li>Tải CV PDF (tối đa 5 MB)</li>
+                  <li>Xem lại rồi nộp NV1 + NV2 trong một lần</li>
+                  <li>Không sửa, không rút sau khi nộp</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Company -->
+          <div class="panel" role="tabpanel" id="panel-company" aria-labelledby="tab-company" hidden>
+            <div class="workspace workspace--3">
+              <div class="wscard">
+                <p class="wscard__tab">Tab 1</p>
+                <h3>Tin tuyển dụng</h3>
+                <ul>
+                  <li>Lưu nháp → gửi nhà trường duyệt</li>
+                  <li>Sửa, đóng sớm, gia hạn / mở lại, hủy tin</li>
+                  <li>Hết hạn → tự dừng nhận đơn mới</li>
+                  <li>Đủ chỗ → tin chuyển “Đã đủ”</li>
+                </ul>
+              </div>
+              <div class="wscard">
+                <p class="wscard__tab">Tab 2</p>
+                <h3>Ứng viên</h3>
+                <ul>
+                  <li>Hồ sơ &amp; CV chụp tại lúc nộp, theo từng tin</li>
+                  <li>Lọc theo kỹ năng, thời gian nộp · chia trang</li>
+                  <li>Ghi chú nội bộ (SV không thấy)</li>
+                  <li>Chọn ứng viên hoặc từ chối kèm lý do</li>
+                </ul>
+              </div>
+              <div class="wscard">
+                <p class="wscard__tab">Tab 3</p>
+                <h3>Phỏng vấn &amp; Xếp chỗ</h3>
+                <ul>
+                  <li>Đề xuất ca PV, kiểm tra trùng lịch trước khi chốt</li>
+                  <li>Xử lý đề nghị đổi ca của sinh viên</li>
+                  <li>Ghi kết quả: Đạt / Không đạt / Vắng</li>
+                  <li>Gửi · gia hạn · thu hồi lời mời; xem SV đã xác nhận</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Admin -->
+          <div class="panel" role="tabpanel" id="panel-admin" aria-labelledby="tab-admin" hidden>
+            <div class="workspace workspace--admin">
+              <div class="wscard">
+                <p class="wscard__tab">Tổng quan</p>
+                <h3>Bức tranh cả đợt</h3>
+                <ul>
+                  <li>Đếm SV theo 4 nhóm trạng thái</li>
+                  <li>Việc cần xử lý: tin chờ duyệt, SV chưa có chỗ</li>
+                </ul>
+              </div>
+              <div class="wscard">
+                <p class="wscard__tab">Đợt OJT</p>
+                <h3>Mở &amp; cấu hình đợt</h3>
+                <ul>
+                  <li>Tạo đợt, thời gian tuyển</li>
+                  <li>Đóng đợt khi kết thúc</li>
+                </ul>
+              </div>
+              <div class="wscard">
+                <p class="wscard__tab">Doanh nghiệp</p>
+                <h3>Duyệt tin tuyển</h3>
+                <ul>
+                  <li>Duyệt → tin mở cho SV</li>
+                  <li>Từ chối kèm lý do ≥ 10 ký tự</li>
+                </ul>
+              </div>
+              <div class="wscard">
+                <p class="wscard__tab">Sinh viên · Đơn</p>
+                <h3>Danh sách &amp; hồ sơ</h3>
+                <ul>
+                  <li>Import danh sách sinh viên</li>
+                  <li>Xem mọi đơn, mọi trạng thái</li>
+                </ul>
+              </div>
+              <div class="wscard wscard--accent">
+                <p class="wscard__tab">Phân bổ</p>
+                <h3>Chốt &amp; tự động phân bổ</h3>
+                <ul>
+                  <li>Đề xuất: cùng ngành → khác ngành → FAcademy</li>
+                  <li>Admin chỉnh từng dòng rồi xác nhận một lần</li>
+                </ul>
+              </div>
+              <div class="wscard">
+                <p class="wscard__tab">Tài khoản</p>
+                <h3>Quản lý truy cập</h3>
+                <ul>
+                  <li>Tạo, cấp mật khẩu tạm, khóa / mở</li>
+                  <li>Gửi thông báo tới mọi người</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="platform reveal">
+          <p class="platform__label">Nền tảng chung</p>
+          <ul>
+            <li><svg class="i" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>Đăng nhập theo vai trò, phiên 7 ngày</li>
+            <li><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /></svg>Mật khẩu băm, chặn đoán sai 5 lần / 15 phút</li>
+            <li><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" /></svg>Thông báo theo từng người dùng</li>
+            <li><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>Mọi hạn tính theo giờ máy chủ UTC+7</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 03 FLOWS ============ -->
+    <section class="section" id="flows" data-section="flows" aria-labelledby="flowsTitle">
+      <div class="wrap">
+        <div class="section__head">
+          <div>
+            <p class="kicker reveal">03 · Nghiệp vụ cơ bản</p>
+            <h2 id="flowsTitle" class="reveal">Từ đăng tin đến xếp chỗ</h2>
+          </div>
+          <p class="tag reveal">Swimlane · 9 bước · 3 vai trò</p>
+        </div>
+
+        <!-- Swimlane -->
+        <div class="swim reveal">
+          <div class="swim__controls">
+            <p class="swim__caption" id="swimCaption" aria-live="polite">Bấm “Chạy luồng” để đi qua từng bước.</p>
+            <div class="swim__btns">
+              <button class="btn btn--ghost btn--sm" id="swimPrev" aria-label="Bước trước">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+              </button>
+              <button class="btn btn--ink btn--sm" id="swimPlay">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                <span>Chạy luồng</span>
+              </button>
+              <button class="btn btn--ghost btn--sm" id="swimNext" aria-label="Bước tiếp">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="swim__scroll" tabindex="0" aria-label="Sơ đồ swimlane, cuộn ngang trên màn hình nhỏ">
+            <ol class="swim__grid">
+              <li class="lane lane--admin" style="grid-row:1"><span>Nhà trường</span></li>
+              <li class="lane lane--company" style="grid-row:2"><span>Doanh nghiệp</span></li>
+              <li class="lane lane--student" style="grid-row:3"><span>Sinh viên</span></li>
+
+              <li class="step" data-step="1" style="grid-row:1;grid-column:2"><b>1</b><strong>Mở đợt OJT</strong><small>Đợt tuyển + danh sách SV</small></li>
+              <li class="step" data-step="2" style="grid-row:2;grid-column:3"><b>2</b><strong>Đăng tin</strong><small>Gửi nhà trường duyệt</small></li>
+              <li class="step" data-step="3" style="grid-row:1;grid-column:4"><b>3</b><strong>Duyệt tin</strong><small>Tin chuyển sang Mở</small></li>
+              <li class="step" data-step="4" style="grid-row:3;grid-column:5"><b>4</b><strong>Nộp NV1 + NV2</strong><small>Chốt hồ sơ &amp; CV</small></li>
+              <li class="step" data-step="5" style="grid-row:2;grid-column:6"><b>5</b><strong>Xét hồ sơ, đề xuất PV</strong><small>Kiểm tra trùng lịch</small></li>
+              <li class="step" data-step="6" style="grid-row:3;grid-column:7"><b>6</b><strong>Xác nhận ca PV</strong><small>Hoặc xin đổi ca 1 lần</small></li>
+              <li class="step" data-step="7" style="grid-row:2;grid-column:8"><b>7</b><strong>Kết quả &amp; lời mời</strong><small>Hạn trả lời 24h–7 ngày</small></li>
+              <li class="step" data-step="8" style="grid-row:3;grid-column:9"><b>8</b><strong>Nhận lời mời</strong><small>Giữ chỗ ngay lập tức</small></li>
+              <li class="step step--end" data-step="9" style="grid-row:1;grid-column:10"><b>9</b><strong>Theo dõi &amp; phân bổ</strong><small>SV chưa có chỗ</small></li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- NV1 / NV2 scenarios -->
+        <div class="scen reveal">
+          <div class="scen__head">
+            <div>
+              <h3>Cơ chế NV1 → NV2</h3>
+              <p>NV2 “ngủ” ở trạng thái <code>WAITING</code> — doanh nghiệp NV2 chưa thấy đơn. Nó chỉ thức dậy khi NV1 không thành.</p>
+            </div>
+            <div class="seg" role="radiogroup" aria-label="Chọn kịch bản">
+              <button role="radio" aria-checked="true" data-scen="a">NV1 đậu</button>
+              <button role="radio" aria-checked="false" tabindex="-1" data-scen="b">NV1 trượt</button>
+              <button role="radio" aria-checked="false" tabindex="-1" data-scen="c">Cả hai không thành</button>
+            </div>
+          </div>
+
+          <div class="scen__body" id="scenBody" aria-live="polite"><!-- rendered by main.js --></div>
+        </div>
+
+        <!-- Rules -->
+        <h3 class="subhead reveal">Quy tắc hệ thống tự kiểm tra</h3>
+        <div class="rules">
+          <article class="rule reveal">
+            <span class="rule__no">R1</span>
+            <h4>Một lần nộp mỗi đợt</h4>
+            <p>NV1 bắt buộc, NV2 tùy chọn, nộp cùng lúc. Đã nộp thì không sửa, không rút.</p>
+          </article>
+          <article class="rule reveal">
+            <span class="rule__no">R2</span>
+            <h4>Chốt hồ sơ tại lúc nộp</h4>
+            <p>Hồ sơ và CV được lưu nguyên bản. SV đổi CV sau đó, đơn cũ vẫn giữ bản đã nộp.</p>
+          </article>
+          <article class="rule reveal">
+            <span class="rule__no">R3</span>
+            <h4>Lịch phỏng vấn</h4>
+            <p>Đề xuất trước ít nhất 48 giờ, không trùng lịch của SV. SV xin đổi ca tối đa 1 lần, trước ca ≥ 24 giờ.</p>
+          </article>
+          <article class="rule reveal">
+            <span class="rule__no">R4</span>
+            <h4>Lời mời có hạn</h4>
+            <p>Hạn trả lời 24 giờ – 7 ngày. Gửi lời mời chưa giữ chỗ; hệ thống cảnh báo khi số lời mời vượt số chỗ còn.</p>
+          </article>
+          <article class="rule rule--hot reveal">
+            <span class="rule__no">R5</span>
+            <h4>Giữ chỗ không vượt số lượng</h4>
+            <p>Khi SV nhận lời mời: khóa vị trí → kiểm tra còn chỗ → tạo xếp chỗ. Đủ chỗ thì tin chuyển “Đã đủ”, các lời mời còn lại tự vô hiệu.</p>
+          </article>
+          <article class="rule reveal">
+            <span class="rule__no">R6</span>
+            <h4>Không ai bị bỏ sót</h4>
+            <p>Mỗi SV thuộc đúng 1 trong 4 nhóm: Chưa nộp · Đang xử lý · Đã có chỗ · Chờ nhà trường. Tổng luôn bằng số SV.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 04 DEMO ============ -->
+    <section class="section section--quiet" id="demo" data-section="demo" aria-labelledby="demoTitle">
+      <div class="wrap">
+        <div class="section__head">
+          <div>
+            <p class="kicker reveal">04 · Live Demo</p>
+            <h2 id="demoTitle" class="reveal">Xem sản phẩm đang chạy</h2>
+          </div>
+          <p class="tag reveal">Phím tắt <kbd>D</kbd> mở demo ở tab mới</p>
+        </div>
+
+        <div class="demo">
+          <a class="demo__card reveal" href="/" target="_blank" rel="noopener">
+            <div class="demo__browser" aria-hidden="true">
+              <span class="dots"><i></i><i></i><i></i></span>
+              <span class="demo__url"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg><span data-host>ojt-fpt-portal.vercel.app</span></span>
+            </div>
+            <div class="demo__body">
+              <p class="demo__eyebrow"><span class="live"></span>Đang triển khai</p>
+              <p class="demo__title">OJT Placement Portal</p>
+              <p class="demo__desc">Bản chạy thật trên Vercel, dữ liệu lưu trong PostgreSQL.</p>
+              <span class="btn btn--sky btn--lg">
+                Mở Live Demo
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9" /></svg>
+              </span>
+              <p class="demo__note">Lần mở đầu có thể chờ vài giây để máy chủ khởi động.</p>
+            </div>
+          </a>
+
+          <div class="script reveal">
+            <h3>Kịch bản demo gợi ý</h3>
+            <ol>
+              <li><span class="who who--student">SV</span><div><strong>Tìm &amp; nộp nguyện vọng</strong><small>Lọc vị trí theo ngành → chọn NV1, NV2 → nộp kèm CV</small></div></li>
+              <li><span class="who who--company">DN</span><div><strong>Xét hồ sơ &amp; đề xuất phỏng vấn</strong><small>Mở tab Ứng viên → chọn SV → đặt ca PV</small></div></li>
+              <li><span class="who who--student">SV</span><div><strong>Xác nhận lịch phỏng vấn</strong><small>Nhắc việc hiện ngay ở tab Tổng quan</small></div></li>
+              <li><span class="who who--company">DN</span><div><strong>Ghi kết quả &amp; gửi lời mời</strong><small>Đặt hạn trả lời cho lời mời</small></div></li>
+              <li><span class="who who--student">SV</span><div><strong>Nhận lời mời</strong><small>NV2 tự hủy, SV chuyển sang “Đã có chỗ”</small></div></li>
+              <li><span class="who who--admin">NT</span><div><strong>Xem tổng quan &amp; phân bổ</strong><small>Số liệu 4 nhóm cập nhật, phân bổ SV còn lại</small></div></li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="stack reveal">
+          <p class="platform__label">Công nghệ</p>
+          <ul>
+            <li>React 18</li><li>Vite</li><li>Tailwind CSS</li><li>TypeScript</li><li>Zod</li>
+            <li>Express 5</li><li>PostgreSQL</li><li>Docker</li><li>Vercel</li><li>Render</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 05 TEAM ============ -->
+    <section class="section" id="team" data-section="team" aria-labelledby="teamTitle">
+      <div class="wrap">
+        <div class="section__head">
+          <div>
+            <p class="kicker reveal">05 · Team</p>
+            <h2 id="teamTitle" class="reveal">Nhóm xelancobandap</h2>
+          </div>
+          <p class="tag reveal">5 thành viên · FPT University</p>
+        </div>
+
+        <ul class="team">
+          <li class="member reveal">
+            <span class="avatar" aria-hidden="true">H</span>
+            <h3>Nguyễn Duy Hoàng</h3>
+            <p class="member__id">SE201697</p>
+            <p class="member__area">Backend API · PostgreSQL · Docker</p>
+            <span class="member__gh">@trungvitlon</span>
+          </li>
+          <li class="member reveal">
+            <span class="avatar" aria-hidden="true">S</span>
+            <h3>Mai Xuân Sinh</h3>
+            <p class="member__id">SE203963</p>
+            <p class="member__area">Frontend Workspace · Contracts · E2E</p>
+            <span class="member__gh">@Xuan_Sinh_Mai</span>
+          </li>
+          <li class="member reveal">
+            <span class="avatar" aria-hidden="true">T</span>
+            <h3>Trần Bùi Đạt Thành</h3>
+            <p class="member__id">SE203901</p>
+            <p class="member__area">Frontend Shell · Design System · Deploy</p>
+            <span class="member__gh">@michaeltran8386</span>
+          </li>
+          <li class="member reveal">
+            <span class="avatar" aria-hidden="true">T</span>
+            <h3>Lương Văn Thắng</h3>
+            <p class="member__id">SE203805</p>
+            <p class="member__area">UI Components · Luồng NV1/NV2</p>
+            <span class="member__gh">@TLV1335</span>
+          </li>
+          <li class="member reveal">
+            <span class="avatar" aria-hidden="true">T</span>
+            <h3>Lại Hữu Tiến</h3>
+            <p class="member__id">SE201977</p>
+            <p class="member__area">Backend Core · Xác thực đăng nhập</p>
+            <span class="member__gh">@hayhs1234</span>
+          </li>
+        </ul>
+
+        <div class="thanks reveal">
+          <p class="thanks__big">Cảm ơn thầy cô và các bạn đã lắng nghe</p>
+          <p class="thanks__small">Q&amp;A · OJT Placement Portal · xelancobandap</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot__inner">
+      <span>© 2026 xelancobandap · FPT University</span>
+      <a href="/" target="_blank" rel="noopener"><span data-host>ojt-fpt-portal.vercel.app</span> ↗</a>
+    </div>
+  </footer>
+
+  <script src="main.js"></script>
+</body>
+</html>

@@ -30,6 +30,10 @@ git commit -m "[$(date +%d/%m/%Y)][$(git config user.name)] Miêu tả thay đ�
 
 Làm trên nhánh riêng rồi mở Pull Request vào `main`; không commit file `.env`.
 
+## Trang giới thiệu sản phẩm
+
+Landing page thuyết trình nằm ở `frontend/public/landing/` (HTML/CSS/JS tĩnh, không qua React), chạy tại `/landing/index.html`. Màn hình đăng nhập có nút **Giới thiệu sản phẩm** để mở trang này; nút **Live Demo** trên landing quay về app (`/`). Phím tắt khi thuyết trình: `←`/`→` chuyển phần, `1`–`5` nhảy tới phần, `D` mở demo.
+
 ## Chạy bằng Docker (PostgreSQL)
 
 ```bash

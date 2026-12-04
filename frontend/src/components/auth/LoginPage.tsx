@@ -272,10 +272,20 @@ export function LoginPage({
               </p>
             </div>
           </div>
-          <span className="hidden items-center gap-2 rounded-lg border border-[#DCE7EC] bg-[#F4F8FA] px-3 py-2 text-xs font-semibold text-[#506B79] sm:inline-flex">
-            <Clock3 size={14} aria-hidden="true" />
-            Múi giờ hệ thống · UTC+7
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="hidden items-center gap-2 rounded-lg border border-[#DCE7EC] bg-[#F4F8FA] px-3 py-2 text-xs font-semibold text-[#506B79] md:inline-flex">
+              <Clock3 size={14} aria-hidden="true" />
+              Múi giờ hệ thống · UTC+7
+            </span>
+            {/* Static landing page served from frontend/public/landing */}
+            <a
+              href="/landing/index.html"
+              className="inline-flex items-center gap-2 rounded-lg border border-[#002941] bg-white px-3 py-2 text-xs font-semibold text-[#002941] transition-colors hover:bg-[#002941] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002941]"
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              Giới thiệu sản phẩm
+            </a>
+          </div>
         </div>
       </header>
 
